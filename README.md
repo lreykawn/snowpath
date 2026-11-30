@@ -124,7 +124,7 @@ sh tools/build-apk.sh
 
 `tools/build-apk.sh` 每次无条件删除 `app/build`。在同一目录重复打包时，Android 的 zipflinger 对同名 assets 执行追加而非替换，APK 体积会翻倍且仍可运行。删除使用 `find -delete`，`rm -rf` 在部分策略下会中途静默失败。
 
-以下三个二进制不进入 git，`app/src/main/assets/` 在源码仓中只有一份说明文件，二进制在构建期注入：
+以下三个二进制不进入 git，构建期由 `tools/sync-assets.sh` 注入；`app/src/main/assets/payload/` 下的 `flash.sh` 与 `unpack.sh` 属于源码，随仓库提供：
 
 | 文件 | 来源 | 许可 |
 |:--|:--|:--|
@@ -178,7 +178,7 @@ app/src/main/kotlin/org/w09/linux/   界面与安装逻辑，15 个文件约 4.3
   Cards.kt / Images.kt / Probe.kt    卡、镜像、预检
   Account.kt / Shell.kt / Ui.kt      账号载荷、root 封装、配色与控件
 app/src/main/res/                    主题、图标、中英文文案
-app/src/main/assets/                 构建期注入的二进制（不入库）
+app/src/main/assets/                 payload 脚本（入库）与构建期注入的二进制（不入库）
 docs/                                两张实机截图
 tools/                               assets 同步、APK 构建、图标生成、离线 deb 抓取
 ```

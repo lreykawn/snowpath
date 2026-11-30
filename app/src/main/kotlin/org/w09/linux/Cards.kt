@@ -96,7 +96,9 @@ done
                 "X" -> {
                     val s = f.getOrNull(1).orEmpty()
                     val at = s.indexOf('@')
-                    if (at > 0) busy[s.substring(1, at)] = s.substring(at + 1)
+                    // key 用 basename：挂载 source 是 realpath 时（/dev/block/mmcblk1p1 是
+                    // 符号链接），全路径和分区节点对不上，界面会误报「未挂载」。
+                    if (at > 0) busy[s.substring(1, at).substringAfterLast('/')] = s.substring(at + 1)
                 }
             }
         }

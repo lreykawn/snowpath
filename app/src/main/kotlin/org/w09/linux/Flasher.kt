@@ -69,15 +69,29 @@ class Flasher(
         if (!writeMbr()) return
 
         // 3. 文件系统
+        // writeMbr 的 blockdev --rereadpt 会发 uevent，vold 可能把 p1 又挂上；
+        // mkfs 前必须再卸一次，否则 mke2fs 报 `is mounted`。
+        if (!umountAll()) return
         onEvent(Event.Step("创建 ext4 文件系统"))
-        val mk = Shell.run(
+        var mk = Shell.run(
             "mkfs.ext4 -F -L $LABEL -m 1 ${Shell.q(part)} 2>&1",
             timeoutSec = 300L,
         )
+        var attempt = 1
+        while (!mk.ok && attempt < 3 && busyLooksMounted(mk.text)) {
+            onEvent(Event.Log("格式化时分区仍被系统占着，重新卸载后再试（第 $attempt 次）"))
+            if (!umountAll()) return
+            Thread.sleep(400)
+            attempt++
+            mk = Shell.run(
+                "mkfs.ext4 -F -L $LABEL -m 1 ${Shell.q(part)} 2>&1",
+                timeoutSec = 300L,
+            )
+        }
         if (!mk.ok) {
             val t = mk.text.trim()
             fail(
-                if (t.contains("apparently in use"))
+                if (busyLooksMounted(t))
                     "分区还被系统占着，格式化不了。拔一下 SD 卡再插回来，然后重试。"
                 else "mkfs.ext4 失败：${t.take(400)}"
             )
@@ -133,51 +147,70 @@ class Flasher(
     /**
      * 把这张卡上所有挂载点摘掉，并**确认真的摘干净了**再往下走。
      *
-     * 只 umount 设备节点是不够的，两个真实的坑：
-     *   1. 鸿蒙会把外置卡挂成「私有存储」（/storage/XXXX-XXXX），source 是同一个分区；
-     *   2. 上一轮如果崩在解包中途，/data/local/tmp/dby-mnt 会一直挂着。
-     * 只要还剩一个挂载点，mke2fs 就报
-     *   `/dev/block/mmcblk1p1 is apparently in use by the system`
-     * 而那句错误完全看不出是「没卸干净」，只会让人以为是卡有问题。
+     * 判据必须是**设备号（major:minor）**，不能是路径字符串。原因有两个：
+     *   1. Android 的 `/dev/block/mmcblk1p1` 是符号链接，vold 挂载时 source 记的是
+     *      realpath（`/dev/block/platform/.../mmcblk1p1`）。拿短路径去 `/proc/mounts`
+     *      做 `$1==d` 永远比不中 —— 自以为卸干净了，`mke2fs` 按设备号一查却报
+     *      `/dev/block/mmcblk1p1 is mounted; will not make a filesystem here!`，
+     *      同时 `blockdev --rereadpt` 报 `Device or resource busy`。
+     *   2. 鸿蒙的 vold 会在 uevent 之后自动重挂，卸一轮不等于稳定干净。
      *
-     * 判据也不能用 umount 的退出码 —— 忙的时候它会返回 0 但什么也没做。
-     * 唯一可信的是再看一眼 /proc/mounts。
+     * 所以：按 `/sys/class/block/<name>/dev` 取设备号，扫 `/proc/self/mountinfo`
+     * 第 3 字段（就是 major:minor）匹配，卸完复核，最多三轮。整盘和每个分区都算。
+     *
+     * 判据仍不看 umount 的退出码 —— 忙的时候它会返回 0 但什么也没做。
      */
     private fun umountAll(): Boolean {
         onEvent(Event.Step("卸载 SD 卡上已有挂载"))
-        val devs = linkedSetOf(part).also { s -> card.parts.forEach { s.add(it.node) } }
+        val nos = devNos()
+        if (nos.isEmpty()) return true
 
-        for (d in devs) {
-            val mps = Shell.run(
-                "awk -v d=${Shell.q(d)} '${'$'}1==d {print ${'$'}2}' /proc/mounts 2>/dev/null",
-                20L,
-            ).text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-
-            for (m in mps) {
-                val r = Shell.run(
-                    "umount ${Shell.q(m)} 2>&1 || umount -l ${Shell.q(m)} 2>&1",
-                    30L,
-                )
-                onEvent(Event.Log(if (r.ok) "已卸载 $m" else "卸载 $m：${r.text.trim().take(120)}"))
+        repeat(3) { round ->
+            val pts = mountedPoints(nos)
+            if (pts.isEmpty() && round > 0) return true
+            for (m in pts) {
+                Shell.run("umount ${Shell.q(m)} 2>&1 || umount -l ${Shell.q(m)} 2>&1", 30L)
+                onEvent(Event.Log("已卸载 $m"))
             }
-            // 按设备再兜一次；-l 是懒卸载，专治鸿蒙那边的 FUSE 残留
-            Shell.run("umount ${Shell.q(d)} 2>&1", 30L)
-            Shell.run("umount -l ${Shell.q(d)} 2>&1", 30L)
+            // 设备节点再兜一次；-l 是懒卸载，专治鸿蒙那边的 FUSE 残留
+            Shell.run("umount ${Shell.q(part)} 2>&1; umount -l ${Shell.q(part)} 2>&1", 30L)
+            Thread.sleep(if (round == 0) 250L else 400L)
         }
 
-        val stuck = devs.filter { d ->
-            val n = Shell.run(
-                "awk -v d=${Shell.q(d)} '${'$'}1==d' /proc/mounts 2>/dev/null | wc -l",
-                20L,
-            ).text.trim().toIntOrNull() ?: 0
-            n > 0
-        }
-        if (stuck.isNotEmpty()) {
-            fail("${stuck.first().substringAfterLast('/')} 还挂着卸不掉。把 SD 卡拔出来再插回去，然后重试。")
+        val left = mountedPoints(nos)
+        if (left.isNotEmpty()) {
+            fail("${left.first()} 还挂着卸不掉。把 SD 卡拔出来再插回去，然后重试。")
             return false
         }
         return true
     }
+
+    /** 整盘与每个分区的设备号 "major:minor"，取自 sysfs，按设备节点而非路径。 */
+    private fun devNos(): List<String> {
+        val bases = linkedSetOf<String>()
+        bases.add(part.substringAfterLast('/'))
+        bases.add(dev.substringAfterLast('/'))
+        card.parts.forEach { bases.add(it.node.substringAfterLast('/')) }
+        return bases.mapNotNull { b ->
+            Shell.run("cat /sys/class/block/$b/dev 2>/dev/null", 10L)
+                .text.trim().takeIf { it.matches(Regex("""\d+:\d+""")) }
+        }
+    }
+
+    /** 按设备号扫 /proc/self/mountinfo，返回仍挂着的挂载点。 */
+    private fun mountedPoints(nos: List<String>): List<String> {
+        val cond = nos.joinToString(" || ") { "\$3==\"$it\"" }
+        val out = Shell.run(
+            "awk '$cond {print \$5}' /proc/self/mountinfo 2>/dev/null",
+            20L,
+        ).text
+        return out.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+    }
+
+    /** mke2fs 的「分区还挂着」文案：1.45.x 是 `is mounted`，新版是 `apparently in use`。 */
+    private fun busyLooksMounted(s: String): Boolean =
+        s.contains("is mounted") || s.contains("apparently in use") ||
+            s.contains("Device or resource busy")
 
     /**
      * 把 assets/payload 下的静态 tar/zstd 与 flash.sh 摊到 /data/local/tmp/dby-tools。
