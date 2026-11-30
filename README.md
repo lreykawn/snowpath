@@ -10,13 +10,8 @@
 安装只在卡上写入数据。设备内部的 `boot`、`ramdisk`、`dtbo` 分区不被修改，本次开机仍进入 HarmonyOS，下一次开机才从卡引导。因此它装入的是一套可以拔卡撤回的附属系统，不是把平板改成 Linux 设备。
 
 <p align="center">
-  <img src="docs/screenshot-app.png" width="520" alt="Snowpath 主界面，三项预检"><br>
-  <sub>三项预检通过后「写入存储卡」可用</sub>
-</p>
-
-<p align="center">
-  <img src="docs/screenshot-home.png" width="520" alt="安装前的 HarmonyOS 桌面"><br>
-  <sub>安装前的 HarmonyOS 桌面</sub>
+  <img src="docs/screenshot-app.png" width="520" alt="Snowpath 主界面，左侧五步栏与设备、系统包两张卡片"><br>
+  <sub>设备、系统包、SD 卡、账号四项就绪后，底部「写入 SD 卡」变为可用</sub>
 </p>
 
 ## 目录
@@ -180,7 +175,7 @@ app/src/main/kotlin/org/w09/linux/   界面与安装逻辑，15 个文件约 4.3
   Account.kt / Shell.kt / Ui.kt      账号载荷、root 封装、配色与控件
 app/src/main/res/                    主题、图标、中英文文案
 app/src/main/assets/                 payload 脚本（入库）与构建期注入的二进制（不入库）
-docs/                                两张实机截图
+docs/                                实机截图
 tools/                               assets 同步、APK 构建、图标生成、离线 deb 抓取
 ```
 
