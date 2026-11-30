@@ -15,6 +15,9 @@ import java.util.concurrent.TimeUnit
  *
  * 续传靠 Range：文件已有一半时从断点接着要，服务端若不认（回 200 而不是 206）
  * 就清空重来 —— 绝不把两段不同的内容拼在一起，那是最难查的一类损坏。
+ *
+ * 开始写之前判一次可用空间（按「清单大小 − 本地已有字节」算）：`/data` 剩得不够时
+ * `cat` 会一路写到 ENOSPC 才报错，白等几十分钟，还在盘上留一个半截文件。
  */
 class Downloader(
     /**
@@ -50,6 +53,15 @@ class Downloader(
             have = 0
         }
         if (have > 0) onEvent(Event.Log("从 ${Fmt.bytes(have)} 处续传"))
+
+        // 清单给了大小，就在连网前判一次：满了直接说，不浪费时间也不留半截文件
+        if (expectSize > 0) {
+            val why = spaceShort(expectSize - have)
+            if (why != null) {
+                onEvent(Event.Done(false, why))
+                return
+            }
+        }
 
         // 依次试候选：加速站优先，直连兜底。拿到 200/206 就定下来，不再换 ——
         // 中途换地址会把两段不同的 TCP 流拼进同一个文件。
@@ -89,6 +101,16 @@ class Downloader(
             expectSize > 0 -> expectSize
             link.contentLengthLong > 0 -> start + link.contentLengthLong
             else -> 0L
+        }
+
+        // 清单没写大小时，只能等 Content-Length 回来再判 —— 还在 cat 之前，没开始写
+        if (expectSize <= 0) {
+            val why = spaceShort(total - start)
+            if (why != null) {
+                link.disconnect()
+                onEvent(Event.Done(false, why))
+                return
+            }
         }
 
         val cat = try {
@@ -179,6 +201,16 @@ class Downloader(
 
     // ── 细节 ───────────────────────────────────────────────────
 
+    private companion object {
+        /**
+         * 判空间时额外要求的余量。
+         *
+         * 不是给下载本身留的（那部分按精确字节数算过），是给同盘其它写入留的：
+         * 日志、其它 App 的临时文件、ext4/f2fs 的元数据与日志区都在同一块盘上。
+         */
+        const val MARGIN = 256L * 1024 * 1024
+    }
+
     private fun sizeOf(path: String): Long {
         val r = Shell.run("stat -c %s ${Shell.q(path)} 2>/dev/null || echo 0", 15L)
         return r.text.trim().lineSequence().lastOrNull()?.toLongOrNull() ?: 0L
@@ -193,6 +225,35 @@ class Downloader(
     private fun hostOf(u: String): String =
         runCatching { URL(u).host }.getOrDefault(u.take(40))
 
+    /** 目标文件所在目录。df 只认已存在的路径，不能拿还没建出来的文件去问。 */
+    private fun dirOf(path: String): String = path.substringBeforeLast('/', "/")
+
+    /**
+     * 空间够不够。够、或者判不出来，返回 null；不够则返回能直接给用户看的一整句。
+     *
+     * 判不出来时放行而不是拦：`df` 在某些 su 环境下读不到挂载表，
+     * 把它当成「盘满了」会让本来下得了的人下不了。真写不进去时还有 ENOSPC 那条路。
+     */
+    private fun spaceShort(need: Long): String? {
+        if (need <= 0) return null
+        val free = freeBytes() ?: return null
+        if (free >= need + MARGIN) return null
+        val dir = dirOf(dest)
+        return "存储空间不够：这个包还要 ${Fmt.bytes(need)}，$dir 所在分区只剩 ${Fmt.bytes(free)}。" +
+            "\n先清掉 $dir 下不用的旧包再下。已下到一半的部分不会删，空间够了从这里续。"
+    }
+
+    /** 目标分区的可用字节数。取不到返回 null —— 不能返回 0，0 会被当成「满了」误拦。 */
+    private fun freeBytes(): Long? {
+        val r = Shell.run("df -k -P ${Shell.q(dirOf(dest))} 2>/dev/null", 15L)
+        if (!r.ok) return null
+        // 对单个路径 df 只输出一行数据，表头在上面；取最后一个非空行
+        val line = r.text.lineSequence().lastOrNull { it.isNotBlank() } ?: return null
+        val cols = line.trim().split(Regex("\\s+"))
+        if (cols.size < 4) return null
+        val kb = cols[3].toLongOrNull() ?: return null
+        return kb * 1024
+    }
     /** 带 Range 的连接，自己跟跨主机重定向。 */
     private fun open(url: String, from: Long): HttpURLConnection {
         var cur = url

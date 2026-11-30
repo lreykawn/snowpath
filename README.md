@@ -2,7 +2,7 @@
 
 ![platform](https://img.shields.io/badge/platform-HarmonyOS_4.x-1f6feb?style=flat-square)
 ![minSdk](https://img.shields.io/badge/minSdk-26-3fb950?style=flat-square)
-![version](https://img.shields.io/badge/version-0.8.1-blue?style=flat-square)
+![version](https://img.shields.io/badge/version-0.8.2-blue?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-3fb950?style=flat-square)
 
 在 HarmonyOS 侧把 Linux 系统写入 microSD 卡的安装器，目标设备为华为 MatePad 11（`DBY-W09`，SM8250 / Snapdragon 865）。
@@ -60,7 +60,7 @@
 | 步骤 | 操作 | 判据 |
 |:--:|:--|:--|
 | 1 | 只读预检：机型、系统版本、Root | 机型可读到 `DBY` / `W09`；`su -c id` 返回 `uid=0` |
-| 2 | 选择系统包：从 Release 下载或扫描本地目录 | 存在 `.tar.zst`；存在 `sha256` 时执行校验 |
+| 2 | 选择系统包：从 Release 下载或扫描本地目录 | 存在 `.tar.zst`；存在 `sha256` 时执行校验；下载前分区可用空间 ≥ 剩余字节 + 256 MiB |
 | 3 | 选择 SD 卡 | 仅列 `/sys/block/mmcblk*`，容量 ≥ 1 GiB，且非根分区所在盘 |
 | 4 | 填写账号：用户名、主机名、密码、语言、时区 | 写卡前校验，不合法则中止 |
 | 5 | 写卡、刷引导、写 BCB | 回读比对 |
@@ -94,7 +94,7 @@
 ```
 HarmonyOS（Snowpath）
   ├── 预检：机型 / 系统 / root
-  ├── 取包：GitHub Release → 镜像前缀 → sha256 校验
+  ├── 取包：判可用空间 → GitHub Release → 镜像前缀 → sha256 校验
   ├── 写卡：/dev/block/mmcblkX
   │     ├── 分区表（LBA 2048）→ mkfs.ext4 → mount
   │     └── zstd | tar --xattrs → 4.8 GiB → sync → umount
