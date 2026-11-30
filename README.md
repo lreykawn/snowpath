@@ -219,6 +219,6 @@ tools/                               assets 同步、APK 构建、图标生成�
 
 ## 相关项目
 
-- [dby-w09-kernel](../02-dby-w09-kernel)：内核补丁集
-- [dby-w09-port](../03-dby-w09-port)：板级 dts 与移植登记册
-- [dby-w09-services](../04-dby-w09-services)：rootfs 侧系统层
+- [dby-w09-kernel](https://github.com/lreykawn/dby-w09-kernel)：内核补丁集
+- [dby-w09-port](https://github.com/lreykawn/dby-w09-port)：板级 dts 与移植登记册
+- [dby-w09-services](https://github.com/lreykawn/dby-w09-services)：rootfs 侧系统层
