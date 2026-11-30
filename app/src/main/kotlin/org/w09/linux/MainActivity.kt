@@ -98,6 +98,7 @@ class MainActivity : AppCompatActivity() {
     private var devItem: Probe.Item? = null
     private var sysItem: Probe.Item? = null
     private var rootItem: Probe.Item? = null
+    private var panelItem: Probe.Item? = null
     private var bootTarget: String = "?"
     private var recovery: Recovery.Info? = null
 
@@ -543,6 +544,10 @@ class MainActivity : AppCompatActivity() {
             val r = Probe.root()
             val hasRoot = r.state != State.BAD
 
+            // 面板型号要 root 才能读；没有 root 时留空，不拿「读不到」吓人 ——
+            // 屏型不影响写入，内核开机自己认。
+            val pn = if (hasRoot) Probe.panel() else null
+
             val cs = if (hasRoot) Cards.scan() else emptyList()
             val im = if (hasRoot) Images.scan() else emptyList()
             val boot = if (hasRoot) Bcb.current(cacheDir) else "?"
@@ -553,6 +558,7 @@ class MainActivity : AppCompatActivity() {
                 devItem = d
                 sysItem = s
                 rootItem = r
+                panelItem = pn
                 cardList = cs
                 imageList = im
                 bootTarget = boot
@@ -663,6 +669,8 @@ class MainActivity : AppCompatActivity() {
         val children = mutableListOf<View>()
         children += kvRow("机型", d.value, Palette.of(d.state))
         children += kvRow("系统", sysItem?.value ?: "-")
+        // 有 root 才有这一行；读到型号是常态，读不到只是信息缺失，不参与「能不能写」。
+        panelItem?.let { children += kvRow("屏幕", it.value, Palette.of(it.state)) }
         children += kvRow("Root", rootItem?.value ?: "-", rootItem?.let { Palette.of(it.state) })
         children += kvRow("下次开机", bootLabel(bootTarget), bootColor(bootTarget))
         if (rec != null) {

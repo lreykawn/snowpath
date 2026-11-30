@@ -204,7 +204,7 @@ object Catalog {
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "w09-linux-installer")
+                setRequestProperty("User-Agent", "snowpath-installer")
                 setRequestProperty("Accept", "application/json, */*")
             }
             try {

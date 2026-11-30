@@ -201,7 +201,7 @@ class Downloader(
                 connectTimeout = 20000
                 readTimeout = 30000
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "w09-linux-installer")
+                setRequestProperty("User-Agent", "snowpath-installer")
                 // 关掉压缩：否则 Content-Length 是压缩后的，字节数就对不上了
                 setRequestProperty("Accept-Encoding", "identity")
                 if (from > 0) setRequestProperty("Range", "bytes=$from-")

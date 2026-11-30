@@ -44,6 +44,52 @@ object Probe {
     }
 
     /**
+     * 这台机器装的是哪块屏。
+     *
+     * 同型号平板换过屏，已知四种面板（110_20d / 110_a09 / 190_20d / 290_20d），
+     * DDIC 的初始化序列互不兼容。**选型不需要用户参与**：Linux 内核开机后
+     * 自己读面板的工程名（project id）再挑那张表。这里只把它显示出来 ——
+     * 「屏是换过的」和「卡写坏了」在用户眼里都是黑屏，分不清就只能来回重写。
+     *
+     * 两个来源都只有 root 能读：`fb0/lcd_model` 是华为 lcd_kit 导出的 sysfs，
+     * untrusted_app 直接读会被 SELinux 拒；`/proc/cmdline` 在这台机器上同样要 root。
+     * 两个来源互相独立（一个是 DDIC 回读、一个是 ABL 传的启动参数），
+     * 只有一个时照样显示，两个都没有才说读不到。
+     */
+    fun panel(): Item {
+        val out = exec(
+            listOf("su", "-c", "cat /proc/cmdline; echo; cat /sys/class/graphics/fb0/lcd_model"),
+            timeoutSec = 4,
+        ).orEmpty()
+
+        // ABL 把实际那块屏的节点名写进启动参数：msm_drm.dsi_display0=lcd_kit_debussy_290_20d_10p9_qcom
+        val fromCmd = Regex("""dsi_display0=lcd_kit_debussy_(\w+?)_10p9_qcom""")
+            .find(out)?.groupValues?.get(1)
+        // sysfs 那边形如「290_20d VIDEO 1600 x 2560」，第一段就是名字
+        val fromSys = out.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.matches(Regex("""\d{3}_[0-9a-z]{2,3}(\s.*)?""")) }
+            ?.substringBefore(' ')
+
+        val name = fromSys ?: fromCmd
+        return if (name == null) {
+            Item(
+                title = "屏幕",
+                value = "读不到",
+                state = State.WARN,
+                hint = "读不到面板型号不影响写入：Linux 内核开机时会自己认。",
+            )
+        } else {
+            Item(
+                title = "屏幕",
+                value = name,
+                state = State.OK,
+                hint = "这台是 $name 面板，Linux 内核开机读回工程名后自动选对应的初始化表。",
+            )
+        }
+    }
+
+    /**
      * root 的判据是「真跑一次 su」，不是看文件在不在 —— 而且这两个判据在这台机器上
      * 会给出**相反**的答案：
      *

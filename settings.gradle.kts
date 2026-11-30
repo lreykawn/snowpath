@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "w09-linux"
+rootProject.name = "snowpath"
 include(":app")
