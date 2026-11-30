@@ -33,8 +33,8 @@ gradle assembleDebug --no-daemon -q
 APK=app/build/outputs/apk/debug/app-debug.apk
 [ -f "$APK" ] || { echo "!! 没有产出 $APK" >&2; exit 1; }
 
-PY=/home/<user>/.workbuddy/binaries/python/versions/3.13.12/bin/python3
-[ -x "$PY" ] || PY=python3
+PY=$(command -v python3 2>/dev/null || true)
+[ -n "$PY" ] || { echo "!! 没有 python3，无法校验 APK 条目" >&2; exit 1; }
 
 "$PY" - "$APK" <<'EOF'
 import zipfile, os, sys, collections
