@@ -2,7 +2,7 @@
 
 ![platform](https://img.shields.io/badge/platform-HarmonyOS_4.x-1f6feb?style=flat-square)
 ![minSdk](https://img.shields.io/badge/minSdk-26-3fb950?style=flat-square)
-![version](https://img.shields.io/badge/version-0.8.2-blue?style=flat-square)
+![version](https://img.shields.io/badge/version-0.8.3-blue?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-3fb950?style=flat-square)
 
 在 HarmonyOS 侧把 Linux 系统写入 microSD 卡的安装器，目标设备为华为 MatePad 11（`DBY-W09`，SM8250 / Snapdragon 865）。
@@ -44,6 +44,8 @@
 | 数据 | `.tar.zst` 系统包，由内置静态 GNU tar + zstd 解包 |
 | 账号 | 不写入 ext4，写入 `misc` 分区偏移 4096 起的载荷区，首次启动读取后清零 |
 | 引导 | `misc` 前 32 字节写入 `boot-recovery`，ABL 据此进入 recovery 分区 |
+
+填写过的用户名与密码在 App 侧经 `AndroidKeyStore` 加密后才落盘，密钥不离开 TEE；写卡时只把它们送进 `misc` 载荷区，不经过网络。确认密码的值只用于本次输入比对，不保存。
 
 ## 与整盘镜像写法的区别
 
@@ -182,12 +184,13 @@ sh tools/build-apk.sh
 ## 目录结构
 
 ```
-app/src/main/kotlin/org/w09/linux/   界面与安装逻辑，15 个文件约 4.3k 行
+app/src/main/kotlin/org/w09/linux/   界面与安装逻辑，16 个文件约 4.7k 行
   MainActivity.kt                    五步向导与状态机（1.9k 行）
   Flasher.kt / Recovery.kt / Bcb.kt  写卡、刷引导、写 BCB
   Catalog.kt / Downloader.kt         清单与下载（续传、sha256）
   Cards.kt / Images.kt / Probe.kt    卡、镜像、预检
   Account.kt / Shell.kt / Ui.kt      账号载荷、root 封装、配色与控件
+  Secret.kt                          账号字段的落盘加密（AndroidKeyStore）
 app/src/main/res/                    主题、图标、中英文文案
 app/src/main/assets/                 payload 脚本（入库）与构建期注入的二进制（不入库）
 docs/                                实机截图
