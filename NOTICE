@@ -1,6 +1,9 @@
 Snowpath — 鸿蒙侧装机 App
 Copyright (c) 2026 lreykawn
 
+本仓库源码按 MIT 发布，全文见 LICENSE。下列第三方组件与构建期资源
+遵循各自许可，不受 MIT 影响。
+
 第三方依赖：
   androidx.core:core-ktx 1.13.1                    Apache-2.0
   androidx.appcompat:appcompat 1.6.1               Apache-2.0

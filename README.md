@@ -2,7 +2,8 @@
 
 ![platform](https://img.shields.io/badge/platform-HarmonyOS_4.x-1f6feb?style=flat-square)
 ![minSdk](https://img.shields.io/badge/minSdk-26-3fb950?style=flat-square)
-![version](https://img.shields.io/badge/version-0.7.0-blue?style=flat-square)
+![version](https://img.shields.io/badge/version-0.8.0-blue?style=flat-square)
+![license](https://img.shields.io/badge/license-MIT-3fb950?style=flat-square)
 
 在 HarmonyOS 侧把 Linux 系统写入 microSD 卡的安装器，目标设备为华为 MatePad 11（`DBY-W09`，SM8250 / Snapdragon 865）。
 
@@ -185,7 +186,7 @@ tools/                               assets 同步、APK 构建、图标生成�
 
 ## 许可与第三方组件
 
-本仓库目前只有 [`NOTICE`](NOTICE)，没有 `LICENSE` 文件。在补充许可证之前，他人无法确定可使用的范围。
+本仓库源码按 MIT 发布，全文见 [`LICENSE`](LICENSE)。第三方依赖与构建期注入的二进制遵循各自许可，不随 MIT 变更，见 [`NOTICE`](NOTICE)。
 
 依赖与内置二进制：
 
@@ -198,7 +199,7 @@ tools/                               assets 同步、APK 构建、图标生成�
 | `payload/bin/zstd` | BSD-3-Clause |
 
 > [!IMPORTANT]
-> GNU tar 为 GPL-3.0。二进制随 Release 分发时须同时提供对应源码。因此这三个二进制不提交进源码仓库，而作为 Release 附件分发，并在说明中标注源码版本。
+> GNU tar 为 GPL-3.0。二进制随 Release 分发时须同时提供对应源码，并在说明中标注源码版本。
 
 ## 归属
 
