@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Snowpath</string>
+    <string name="rail_steps">STEPS</string>
+    <string name="page_title">Snowpath</string>
+    <string name="page_subtitle">Ubuntu for MatePad 11</string>
+
+    <string name="action_choose">Finish the choices above</string>
+    <string name="action_write">Write to SD card</string>
+    <string name="action_cancel">Cancel write</string>
+    <string name="action_restart">Write again</string>
+    <string name="action_back_harmony">Boot HarmonyOS next time</string>
+</resources>

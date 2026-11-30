@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 亮色（日间）。取自图标实际像素：环 #346897、雾 #7AA1C8、画布 #FEFEFC。
+         旧的一套是暖米 #F3F0E9 + 赭石 #9A6334，跟图标的冷蓝是两套语言，已整体废弃。 -->
+    <color name="ink">#F4F7FB</color>
+    <color name="ink_2">#FFFFFF</color>
+    <color name="ink_3">#EAF1F8</color>
+    <color name="line">#DCE6F1</color>
+    <color name="line_soft">#E8EFF7</color>
+    <color name="text">#1B2A38</color>
+    <color name="text_dim">#5E7183</color>
+    <color name="accent_dim">#1F346897</color>
+    <color name="accent">#346897</color>
+    <color name="ok">#3D7A6A</color>
+    <color name="warn">#A8762A</color>
+    <color name="bad">#A8504A</color>
+    <color name="on_bad">#FFFFFF</color>
+    <color name="bad_dim">#F8E9E7</color>
+    <!-- 左上角那团极淡的光晕。原来用的是赭石 #DCA36D，整片底色被它带暖，
+         取色器一量就是 #F3F4F6 —— 跟图标的霜蓝完全不是一回事。 -->
+    <color name="glow">#147AA1C8</color>
+    <color name="glow_end">#007AA1C8</color>
+</resources>

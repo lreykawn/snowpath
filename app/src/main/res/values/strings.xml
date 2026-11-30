@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Snowpath</string>
+    <string name="rail_steps">步骤</string>
+
+    <string name="page_title">Snowpath</string>
+    <string name="page_subtitle">为 MatePad 11 写入 Ubuntu</string>
+
+    <string name="action_choose">先完成上面的选择</string>
+    <string name="action_write">写入存储卡</string>
+    <string name="action_cancel">取消写入</string>
+    <string name="action_restart">重新写卡</string>
+    <string name="action_back_harmony">改回鸿蒙启动</string>
+
+    <!-- 内置下载源。gh:owner/repo 读该仓库的 Releases（.tar.zst 算系统包，
+         recovery.img 算引导）。换托管只改这一行，或让用户在界面上改。 -->
+    <string name="manifest_url" translatable="false">gh:lreykawn/dby-w09-releases</string>
+    <!-- 下载加速前缀。留空 = 直连。换站只要改这一行。 -->
+    <string name="mirror_url" translatable="false">https://ghfast.top/</string>
+</resources>

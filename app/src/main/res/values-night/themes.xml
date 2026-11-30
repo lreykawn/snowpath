@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.W09Linux" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">@color/ink</item>
+        <item name="colorPrimaryContainer">@color/ink_3</item>
+        <item name="colorOnPrimaryContainer">@color/text</item>
+        <item name="colorSecondary">@color/text_dim</item>
+        <item name="colorOnSecondary">@color/ink</item>
+        <item name="colorTertiary">@color/accent</item>
+        <item name="colorOnTertiary">@color/ink</item>
+
+        <item name="android:colorBackground">@color/ink</item>
+        <item name="colorSurface">@color/ink</item>
+        <item name="colorOnSurface">@color/text</item>
+        <item name="colorSurfaceVariant">@color/ink_3</item>
+        <item name="colorOnSurfaceVariant">@color/text_dim</item>
+        <item name="colorSurfaceContainer">@color/ink_2</item>
+        <item name="colorSurfaceContainerLow">@color/ink_2</item>
+        <item name="colorSurfaceContainerHigh">@color/ink_3</item>
+        <item name="colorOutline">@color/line</item>
+        <item name="colorOutlineVariant">@color/line_soft</item>
+
+        <item name="colorError">@color/bad</item>
+        <item name="colorOnError">@color/on_bad</item>
+        <item name="colorErrorContainer">@color/bad_dim</item>
+        <item name="colorOnErrorContainer">@color/bad</item>
+
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">@color/ink</item>
+    </style>
+
+</resources>

@@ -1,0 +1,13 @@
+# 构建产物
+build/
+.gradle/
+*.apk
+*.aab
+
+# 本机路径，别进库（别人 clone 下来自己写）
+local.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store

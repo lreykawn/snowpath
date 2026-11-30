@@ -1,0 +1,18 @@
+Snowpath — 鸿蒙侧装机 App
+Copyright (c) 2026 lreykawn
+
+第三方依赖：
+  androidx.core:core-ktx 1.13.1                    Apache-2.0
+  androidx.appcompat:appcompat 1.6.1               Apache-2.0
+  com.google.android.material:material 1.12.0      Apache-2.0
+  org.tukaani:xz 1.10                              Public Domain
+
+构建期资源（不随源码分发，见 app/src/main/assets/README.md）：
+  recovery.img            内置 U-Boot，GNU GPL-2.0-or-later，源码另仓
+  payload/bin/tar         静态 GNU tar 1.35，GNU GPL-3.0-or-later
+  payload/bin/zstd        静态 zstd 1.5.7，BSD-3-Clause
+
+注意：GNU tar 是 GPL-3.0，二进制随 Release 分发时必须同时提供对应源码；
+不要在源码仓库里放这些二进制。
+
+包名 org.w09.linux，不继承上游 org.matepad.installer（两个 App 不能同名共存）。

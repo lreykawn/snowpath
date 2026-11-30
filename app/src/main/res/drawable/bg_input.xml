@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  输入框底：圆角描边，聚焦时描边换成强调色并加粗一点点。
+
+  不用 TextInputLayout 的 box 模式 —— 那套的描边要靠 ColorStateList 才能画出来，
+  代码里 setBoxStrokeColor(单色) 会静默退化成底部一条线，真机上看就是九十年代的下划线输入框。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/ink" />
+            <stroke android:width="1.6dp" android:color="@color/accent" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/ink" />
+            <stroke android:width="1dp" android:color="@color/line" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+</selector>

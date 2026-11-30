@@ -1,0 +1,1 @@
+-keep class org.w09.linux.** { *; }

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 暗色（夜间）。深海军底 + 雾蓝强调，取自图标的暗部与光晕。
+         刷机多半在夜里，亮底整屏刺眼。 -->
+    <color name="ink">#16283C</color>
+    <color name="ink_2">#1E3350</color>
+    <color name="ink_3">#1B3A57</color>
+    <color name="line">#2F5273</color>
+    <color name="line_soft">#243D57</color>
+    <color name="text">#EAF1F8</color>
+    <color name="text_dim">#8FA8BF</color>
+    <color name="accent_dim">#337AA1C8</color>
+    <color name="accent">#7AA1C8</color>
+    <color name="ok">#6FBFA0</color>
+    <color name="warn">#D9A85C</color>
+    <color name="bad">#D97066</color>
+    <color name="on_bad">#2A1512</color>
+    <color name="bad_dim">#3A2422</color>
+    <!-- 深底上留一点雾蓝微光，比纯平的黑更有层次。 -->
+    <color name="glow">#1F7AA1C8</color>
+    <color name="glow_end">#007AA1C8</color>
+</resources>
