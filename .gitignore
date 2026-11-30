@@ -7,6 +7,12 @@ build/
 # 本机路径，别进库（别人 clone 下来自己写）
 local.properties
 
+# 构建时由 tools/sync-assets.sh 从本地工程同步进来的大件，不入库。
+# recovery.img 里是 U-Boot（GPL-2.0-or-later），payload/bin 是第三方 tar/zstd，
+# 两者都不该跟着 MIT 本仓分发；而且 28 MB 二进制一旦进历史就再也拿不掉。
+app/src/main/assets/recovery.img
+app/src/main/assets/payload/
+
 # IDE
 .idea/
 *.iml

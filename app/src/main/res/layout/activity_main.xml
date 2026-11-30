@@ -176,50 +176,77 @@
         </FrameLayout>
     </LinearLayout>
 
-    <!-- 动作栏固定：写卡要跑几分钟，按钮和进度不能跟着内容滚走 -->
+    <!-- 动作栏固定：写卡要跑几分钟，按钮和进度不能跟着内容滚走。
+
+         宽度不铺满：内层与卡片列同宽同边距（bottomInner 的宽度在 onCreate 里
+         和 content 用同一个 maxWidth 算出来）。旧版是整屏宽 + 内缩 28dp，
+         卡片右缘 1116.5dp、按钮右缘 1176.5dp，差 60dp 落在屏幕边上，
+         看起来像贴在另一个容器上。 -->
     <LinearLayout
         android:id="@+id/bottomBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_bottom"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="28dp"
-        android:paddingVertical="13dp">
+        android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/note"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="18dp"
-            android:layout_weight="1"
-            android:gravity="end|center_vertical"
-            android:lineSpacingExtra="3dp"
-            android:maxLines="2"
-            android:textColor="@color/text_dim"
-            android:textSize="12sp" />
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/secondary"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
-            android:text="@string/action_back_harmony"
-            android:textColor="@color/text_dim"
-            android:textSize="13sp"
-            android:visibility="gone" />
+            <LinearLayout
+                android:id="@+id/bottomInner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="40dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="40dp"
+                android:paddingBottom="12dp">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/primary"
-            android:layout_width="236dp"
-            android:layout_height="50dp"
-            android:enabled="false"
-            android:letterSpacing="0.01"
-            android:text="@string/action_choose"
-            android:textColor="@color/btn_primary_fg"
-            android:textSize="15sp"
-            app:backgroundTint="@color/btn_primary_bg"
-            app:cornerRadius="15dp" />
+                <!-- 说明在左、按钮在右：旧版 note 右对齐、紧贴按钮，读起来是
+                     「一句话 + 一个按钮」的倒装。 -->
+                <TextView
+                    android:id="@+id/note"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="18dp"
+                    android:layout_weight="1"
+                    android:gravity="start|center_vertical"
+                    android:lineSpacingExtra="3dp"
+                    android:maxLines="2"
+                    android:textColor="@color/text_dim"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/secondary"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="8dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    android:text="@string/action_back_harmony"
+                    android:textColor="@color/text_dim"
+                    android:textSize="13sp"
+                    android:visibility="gone"
+                    app:backgroundTint="@android:color/transparent" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/primary"
+                    android:layout_width="236dp"
+                    android:layout_height="48dp"
+                    android:enabled="false"
+                    android:letterSpacing="0.01"
+                    android:text="@string/action_choose"
+                    android:textColor="@color/btn_primary_fg"
+                    android:textSize="15sp"
+                    app:backgroundTint="@color/btn_primary_bg"
+                    app:cornerRadius="12dp" />
+            </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 </LinearLayout>

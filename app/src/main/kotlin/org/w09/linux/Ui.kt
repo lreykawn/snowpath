@@ -94,7 +94,11 @@ class Section(ctx: Context, index: Int, title: String, tappable: Boolean = false
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply { bottomMargin = ctx.dp(14) }
-        radius = ctx.dp(20).toFloat()
+        // 16 而不是 20：卡片是最大的圆角容器，再大就接近胶囊。
+        // 令牌刻度定为 12（卡内控件）/16（卡片）/999（状态胶囊）三档，
+        // 12 与 16 的差值在真机上能看出「包含关系」，20 与 12 相差太多，
+        // 控件像是浮在卡片外面。
+        radius = ctx.dp(16).toFloat()
         strokeWidth = ctx.dp(1)
         setStrokeColor(Palette.line)
         setCardBackgroundColor(Palette.ink2)
@@ -331,6 +335,92 @@ fun Context.pillView(text: String, state: State): TextView = TextView(this).appl
     setPadding(dp(10), dp(5), dp(10), dp(5))
     setTextColor(Palette.of(state))
     background = roundBg(Palette.tint(Palette.of(state), 0.14f), 100)
+}
+
+/**
+ * 卡内次级动作：36 高、12 圆角、1px 描边。
+ *
+ * 尺寸不是随手定的：同一个控件在 44dp 高时会被读成「和底栏按钮一样的主操作」。
+ * 36 只比输入框（40）矮一点，属于「字段级」而不是「页面级」。
+ * danger 只把描边和字色换成 bad，不加底色 —— 一上底色就回到主操作的重量。
+ */
+fun Context.smallAction(text: String, danger: Boolean = false, f: () -> Unit) =
+    com.google.android.material.button.MaterialButton(
+        this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle,
+    ).apply {
+        this.text = text
+        textSize = 13f
+        isAllCaps = false
+        minWidth = 0
+        minimumWidth = 0
+        minHeight = 0
+        minimumHeight = 0
+        insetTop = 0
+        insetBottom = 0
+        setPadding(dp(16), 0, dp(16), 0)
+        cornerRadius = dp(12)
+        strokeWidth = dp(1)
+        val c = if (danger) Palette.bad else Palette.textDim
+        setTextColor(c)
+        strokeColor = android.content.res.ColorStateList.valueOf(
+            if (danger) Palette.tint(Palette.bad, 0.42f) else Palette.line
+        )
+        backgroundTintList = android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36))
+        setOnClickListener { f() }
+    }
+
+/** 纯文字链。没有底色、没有描边，只靠字色表示可点。 */
+fun Context.linkAction(text: String, f: () -> Unit): TextView = TextView(this).apply {
+    this.text = text
+    textSize = 13f
+    setTextColor(Palette.accent)
+    gravity = Gravity.CENTER_VERTICAL
+    setPadding(dp(4), dp(6), dp(4), dp(6))
+    isClickable = true
+    isFocusable = true
+    setOnClickListener { f() }
+}
+
+/**
+ * 行内动作：左侧「标题 + 一句后果」，右侧一个动作控件。
+ *
+ * 两个动作改成行内之后，标题本身承担了区分职责 —— 一个说「写哪个分区」，
+ * 一个说「重启去哪里」。旧版两个都是「U-Boot」，只差一个字，靠颜色区分不可靠。
+ */
+fun Context.actionRow(title: String, desc: String, action: View): View {
+    val txt = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(TextView(this@actionRow).apply {
+            text = title
+            textSize = 14f
+            setTextColor(Palette.text)
+        })
+        addView(TextView(this@actionRow).apply {
+            text = desc
+            textSize = 11.5f
+            setTextColor(Palette.textDim)
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setPadding(0, dp(3), 0, 0)
+        })
+    }
+    return LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dp(11), 0, dp(11))
+        addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(16)
+        })
+        addView(action)
+    }
+}
+
+/** 卡片内一条细分隔线，用在两段之间。 */
+fun Context.hairline(): View = View(this).apply {
+    layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, dp(1),
+    )
+    setBackgroundColor(Palette.tint(Palette.line, 0.72f))
 }
 
 fun Context.sp(v: Float): Float = TypedValue.applyDimension(

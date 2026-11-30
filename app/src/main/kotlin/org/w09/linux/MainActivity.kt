@@ -79,7 +79,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var editFull: EditText
     private lateinit var editTz: EditText
     private lateinit var accountHint: TextView
-    private lateinit var lockBtn: MaterialButton
+
+    /**
+     * 锁定后唯一的撤销入口，纯文字链。
+     *
+     * 之前这里是一枚 MaterialButton：未锁时是「确认账号」（填充强调色），
+     * 锁定时变成「修改账号」（描边）。它和底栏主按钮同时处于最高亮度，
+     * 一屏两个主操作，所以整个界面看起来「割裂」。
+     * 现在确认动作只在底栏，卡内只留一条文字链用于撤销。
+     */
+    private lateinit var unlockLink: TextView
 
     /**
      * 账号确认锁。true = 六个输入框转只读，写入前只能点「修改账号」显式解开。
@@ -156,6 +165,26 @@ class MainActivity : AppCompatActivity() {
         val maxWidth = if (narrow) screenW else minOf(screenW - railW - dp(96), dp(900))
         content.layoutParams = (content.layoutParams as FrameLayout.LayoutParams).apply { width = maxWidth }
 
+        // 底栏内层跟内容列用同一个宽度、同一组 40dp 内边距，右缘才会对齐。
+        // 旧版底栏铺满整屏再内缩 28dp，卡片右缘 1116.5dp、按钮右缘 1176.5dp，
+        // 那 60dp 的错位就是「右下角按钮看着割裂」的全部来源。
+        //
+        // 只给同宽还不够：bottomInner 居中于整屏，而 content 居中于「左栏右侧」
+        // 那块区域，两者左缘差 (railW + 1 - (screenW - maxWidth) 的一半)。实测
+        // 差 144.5dp，按钮跑到卡片右缘左边去，右缘照样对不上。所以起始外边距
+        // 要自己补上，算法与 content 的居中一致。
+        //
+        // 同时必须把 gravity 从 center_horizontal 改成 START：FrameLayout 的
+        // 居中偏移与外边距是相加的，留着居中会得到 (父宽-子宽)/2 + marginStart，
+        // 实测底栏被推到 1123px，右缘还被裁掉一截。
+        val bottomInner = findViewById<View>(R.id.bottomInner)
+        val gutter = if (narrow) 0 else railW + dp(1) + (screenW - railW - dp(1) - maxWidth) / 2
+        bottomInner.layoutParams = (bottomInner.layoutParams as FrameLayout.LayoutParams).apply {
+            width = maxWidth
+            marginStart = gutter
+            gravity = Gravity.START
+        }
+
         // 只留版本号。这行原来是「装机工具 0.7.0」—— 名字已经在上面 17sp 那行里了，
         // 再自报家门一次既重复又掉价。
         findViewById<TextView>(R.id.version).text = runCatching {
@@ -174,7 +203,17 @@ class MainActivity : AppCompatActivity() {
         buildRail()
         // 锁定态要在 buildAccount 之前读回来：那个函数末尾会调 renderAccount()，
         // 晚一步就是「框里字在、锁没了」，用户以为能改，点进去发现改不了（或者反过来）。
-        accountLocked = prefs.getBoolean("locked", false)
+        //
+        // 但「上次锁过」不足以说明这次还能锁：密钥可能已经不在了（清过 keystore、
+        // 换机恢复备份）。那时密文解不开，输入框却仍被锁着，人会卡在
+        // 「填不了、也写不出」的死角。所以锁定态必须同时要求两个字段确实能解开。
+        val lockedBefore = prefs.getBoolean("locked", false)
+        accountLocked = lockedBefore &&
+            Secret.readable(prefs, "user") && Secret.readable(prefs, "pass")
+        if (lockedBefore && !accountLocked) {
+            val e = Secret.put(prefs.edit(), "user", "")
+            Secret.put(e, "pass", "").putBoolean("locked", false).apply()
+        }
         buildAccount()
 
         scroll.setOnScrollChangeListener { _, _, y, _, _ -> applyActive(y) }
@@ -185,6 +224,10 @@ class MainActivity : AppCompatActivity() {
             when {
                 busy -> confirmCancel()
                 finished -> confirmReboot(toUboot = finishedUboot)
+                // 账号未确认时，这个按钮只做一件事：确认。确认完状态立刻变成
+                // 「写入 SD 卡」，同一颗按钮换了意思 —— 所以确认之后要滚到执行卡，
+                // 并且换文案，否则会被当成「点了没反应」。
+                !accountLocked -> onLockTap()
                 else -> confirmWrite()
             }
         }
@@ -305,21 +348,24 @@ class MainActivity : AppCompatActivity() {
         // alice 完全不知道哪里错了（我自己也在这上面绕了半小时）。
         //
         // 第四参数是初值，统一从 prefs 取：Activity 被回收重建后接着上次填的来，
-        // 而不是让用户从头再敲一遍。
-        val (uBox, uEt) = field("用户名", "小写字母开头，2–32 位", InputType.TYPE_CLASS_TEXT, prefs.getString("user", "")!!)
+        // 而不是让用户从头再敲一遍。用户名与密码经 Secret 走 keystore 加密，
+        // 明文密码不落盘。
+        val (uBox, uEt) = field("用户名", "小写字母开头，2–32 位", InputType.TYPE_CLASS_TEXT, Secret.get(prefs, "user"))
         val (pBox, pEt) = field(
             "密码",
             "至少 8 位",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
-            prefs.getString("pass", "")!!,
+            Secret.get(prefs, "pass"),
         )
         // 密码打错在这类工具里是灾难：账号是唯一入口，写错了卡能开机但登不进去，
         // 而且错误只有等第一次输密码时才会暴露。所以必须二次输入。
+        //
+        // 确认值只在本次输入时用一次，没有保留意义 —— 存两份等于把泄露面翻倍。
         val (p2Box, p2Et) = field(
             "确认密码",
             "再输一遍",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
-            prefs.getString("pass2", "")!!,
+            "",
         )
         val (hBox, hEt) = field("主机名", "matepad", InputType.TYPE_CLASS_TEXT, prefs.getString("host", "matepad")!!)
         val (fBox, fEt) = field("全名", "可留空", InputType.TYPE_CLASS_TEXT, prefs.getString("full", "")!!)
@@ -354,39 +400,24 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        lockBtn = MaterialButton(this).apply {
-            textSize = 14f
-            isAllCaps = false
-            cornerRadius = dp(13)
-            insetTop = dp(6)
-            insetBottom = dp(6)
-            minWidth = 0
-            minimumWidth = 0
-            setOnClickListener { onLockTap() }
-        }
-        val lockRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            setPadding(0, dp(6), 0, 0)
-            addView(
-                lockBtn,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ),
-            )
-        }
+        // 撤销入口：无底色、无描边，跟 hint 同一行（hint 在左、链接在右）。
+        unlockLink = linkAction("修改 →") { onLockTap() }
+        unlockLink.visibility = View.GONE
 
         secAccount.body(
             para("账号随 SD 卡一起写入，开机直接登录。root 保持锁定，日常用这个账号加 sudo。", 12.5f)
                 .apply { setPadding(0, 0, 0, dp(4)) },
             // 校验提示放最上面：放底部的话，软键盘一弹起来就把它盖住 ——
             // 用户看到卡片变红，却看不见为什么红。
-            accountHint,
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(accountHint, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(unlockLink)
+            },
             row(uBox, pBox),
             row(p2Box, hBox),
             row(fBox, tBox),
-            lockRow,
         )
         renderAccount()
     }
@@ -463,28 +494,21 @@ class MainActivity : AppCompatActivity() {
         renderBottom()
     }
 
-    /** 锁定态与按钮外观。每次刷账号都调一次，避免「锁了但控件还亮着」。 */
+    /** 锁定态外观。每次刷账号都调一次，避免「锁了但控件还亮着」。 */
     private fun applyLockVisuals() {
-        if (!::lockBtn.isInitialized) return
+        if (!::unlockLink.isInitialized) return
         val locked = accountLocked
         for (e in listOf(editUser, editPass, editPass2, editHost, editFull, editTz)) {
-            e.isEnabled = !locked
+            // 不用 isEnabled=false：那会让系统把文字压成灰色，语义是「不可用」，
+            // 而这里的意思是「已定稿」。改成撤掉焦点能力，字色与描边按只读态换一套。
+            e.isFocusable = !locked
+            e.isFocusableInTouchMode = !locked
+            e.isCursorVisible = !locked
+            e.isLongClickable = !locked
+            e.background = getDrawable(if (locked) R.drawable.bg_input_ro else R.drawable.bg_input)
+            if (locked) e.clearFocus()
         }
-        lockBtn.text = if (locked) "修改账号" else "确认账号"
-        if (locked) {
-            lockBtn.backgroundTintList =
-                android.content.res.ColorStateList.valueOf(android.graphics.Color.TRANSPARENT)
-            lockBtn.strokeWidth = dp(1)
-            lockBtn.strokeColor = android.content.res.ColorStateList.valueOf(Palette.accent)
-            lockBtn.setTextColor(Palette.accent)
-            lockBtn.isEnabled = true
-        } else {
-            lockBtn.backgroundTintList = android.content.res.ColorStateList.valueOf(Palette.accent)
-            lockBtn.strokeWidth = 0
-            lockBtn.setTextColor(Palette.ink)
-            // 校验没过就点不动，省得点了才弹一句「用户名不合法」。
-            lockBtn.isEnabled = accountError().isEmpty()
-        }
+        unlockLink.visibility = if (locked) View.VISIBLE else View.GONE
     }
 
     private fun onLockTap() {
@@ -507,6 +531,9 @@ class MainActivity : AppCompatActivity() {
         }
         accountLocked = true
         renderAccount()
+        // 从底栏按下的确认，人在屏幕底部，看不到账号卡变绿。
+        // 滚回去让结果可见，否则按钮换了文字也会被当成「点了没反应」。
+        scrollToSection(3)
         toast("账号已确认")
     }
 
@@ -520,10 +547,11 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         if (!::editUser.isInitialized) return
-        prefs.edit()
-            .putString("user", editUser.text.toString())
-            .putString("pass", editPass.text.toString())
-            .putString("pass2", editPass2.text.toString())
+        // 用户名与密码走 keystore 加密；confirm 值不落盘，尤其别留下上一版
+        // 已经写进去的那一份。
+        val e = Secret.put(prefs.edit(), "user", editUser.text.toString())
+        Secret.put(e, "pass", editPass.text.toString())
+        e.remove("pass2")
             .putString("host", editHost.text.toString())
             .putString("full", editFull.text.toString())
             .putString("tz", editTz.text.toString())
@@ -710,31 +738,48 @@ class MainActivity : AppCompatActivity() {
         // 刷 U-Boot 的入口挂在设备卡里：能不能点完全由上面几行决定，
         // 单独一张卡会让人以为它跟设备检查无关。
         if (rootItem?.state == State.OK && d.state == State.OK && rec?.kind != Recovery.Kind.NO_ROOT) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(14), 0, 0)
+            val ub = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
             }
-            row.addView(outlined(
-                when (rec?.kind) {
-                    Recovery.Kind.OURS -> "重刷 U-Boot"
-                    Recovery.Kind.STOCK -> "刷入 U-Boot"
-                    else -> "刷入 U-Boot"
-                }
-            ) { confirmUboot() })
-            // 「重启到 U-Boot」只在 recovery 里真是我们的 U-Boot 时才给。
-            // 原厂 recovery 进去是一屏英文菜单，对用户没有任何用处，
-            // 反而会让人以为系统坏了。
+            ub.addView(View(this@MainActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+                    .apply { topMargin = dp(14) }
+                setBackgroundColor(Palette.tint(Palette.line, 0.72f))
+            })
+            ub.addView(mono("U-BOOT", 10f).apply {
+                letterSpacing = 0.16f
+                setPadding(0, dp(12), 0, dp(2))
+            })
+
+            // 两个动作都放在行内，标题说清各自改的是什么。
+            // 旧版并排两个同权重描边按钮，「重刷 U-Boot」和「重启到 U-Boot」只差一个字，
+            // 而一个会改写分区、另一个只是重启 —— 视觉上看不出这个差别。
+            ub.addView(
+                actionRow(
+                    "重写 recovery 分区",
+                    when (rec?.kind) {
+                        Recovery.Kind.OURS -> "把 U-Boot 重新写进 recovery。写坏要用 fastboot 救回。"
+                        else -> "把 U-Boot 写进 recovery，替换掉原厂引导。写坏要用 fastboot 救回。"
+                    },
+                    smallAction("重写", danger = true) { confirmUboot() },
+                )
+            )
+            // 「重启进入启动菜单」只在 recovery 里真是我们的 U-Boot 时才给。
+            // 原厂 recovery 进去是一屏英文菜单，对用户没有任何用处。
             if (rec?.kind == Recovery.Kind.OURS) {
-                row.addView(
-                    outlined("重启到 U-Boot") { confirmReboot(toUboot = true) }.apply {
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ).apply { marginStart = dp(10) }
-                    }
+                ub.addView(View(this@MainActivity).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+                    setBackgroundColor(Palette.tint(Palette.line, 0.55f))
+                })
+                ub.addView(
+                    actionRow(
+                        "重启进入启动菜单",
+                        "只重启，不改任何分区。菜单停 10 秒，默认进 Linux。",
+                        linkAction("重启 →") { confirmReboot(toUboot = true) },
+                    )
                 )
             }
-            children += row
+            children += ub
         }
 
         secDevice.status(if (allOk) "就绪" else "需处理", if (allOk) State.OK else State.BAD)
@@ -909,7 +954,7 @@ class MainActivity : AppCompatActivity() {
                     kids += doneRow("U-Boot 已写入 recovery 分区")
                     kids += doneRow("原分区已备份到 /data/local/tmp/w09")
                     kids += doneRow("回读 sha256 一致")
-                    kids += para("点下面的「重启到 U-Boot」。菜单停 2 秒，默认从 SD 卡进 Linux。", 13f)
+                    kids += para("点下面的「重启进入启动菜单」。菜单停 10 秒，默认从 SD 卡进 Linux。", 13f)
                         .apply { setPadding(0, dp(12), 0, 0) }
                 } else {
                     kids += doneRow("系统包写入 ${selCard?.model ?: ""}")
@@ -1036,7 +1081,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             finished -> {
-                primary.text = if (finishedUboot) "重启到 U-Boot" else "重启进 Linux"
+                primary.text = if (finishedUboot) "重启进启动菜单" else "重启进 Linux"
                 primary.isEnabled = true
                 note.text = "直接重启，不用关机再按电源键。"
             }
@@ -1073,10 +1118,12 @@ class MainActivity : AppCompatActivity() {
                 note.text = if (twice) "密码要输两遍，确认没打错。" else "系统包不带账号。"
             }
             !accountLocked -> {
-                // 校验过了但人还没按确认。按钮亮着，点它会把人带回账号栏。
-                primary.text = "先确认账号"
+                // 确认账号这件事由底栏承担，卡内不再放第二个强调控件。
+                // 按钮文字必须说清它按下去会发生什么：先前是「先确认账号」，
+                // 读起来像一句提示而不是一个动作。
+                primary.text = "确认账号"
                 primary.isEnabled = true
-                note.text = "在账号栏点「确认账号」，之后才能写入。"
+                note.text = "确认后账号写进系统，写入开始前不能再改。"
             }
             else -> {
                 primary.text = "写入 SD 卡"
@@ -1377,7 +1424,7 @@ class MainActivity : AppCompatActivity() {
             append("不动 SD 卡，也不动鸿蒙的系统分区。刷完要手动关机再开机。")
         }
         MaterialAlertDialogBuilder(this)
-            .setTitle("刷入 U-Boot")
+            .setTitle("重写 recovery 分区")
             .setMessage(msg)
             .setNegativeButton("取消", null)
             .setPositiveButton("刷入") { _, _ -> startUbootFlash() }
@@ -1821,9 +1868,9 @@ class MainActivity : AppCompatActivity() {
      */
     private fun confirmReboot(toUboot: Boolean = false) {
         MaterialAlertDialogBuilder(this)
-            .setTitle(if (toUboot) "重启到 U-Boot" else "现在重启")
+            .setTitle(if (toUboot) "重启进入启动菜单" else "现在重启")
             .setMessage(
-                "屏幕会黑一下，接着出 U-Boot 的启动菜单，停 2 秒后从 SD 卡启动 Linux。\n\n" +
+                "屏幕会黑一下，接着出启动菜单，停 10 秒后从 SD 卡启动 Linux。\n\n" +
                     "SD 卡没写好的话会停在菜单里：长按电源键关机，再开机就回鸿蒙。"
             )
             .setNegativeButton("取消", null)

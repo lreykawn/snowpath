@@ -1,8 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  底栏只留一条 1px 分隔线，不再铺一块背景色。
+
+  旧版铺了 @color/ink_2 并带 24dp 的上方投影，整条横跨 1204dp，
+  在滚动内容的底边形成一道比卡片更亮的横带 —— 眼睛会把它读成「另一张卡」，
+  而它其实只是动作行。去掉填充后底栏与内容共用画布底色，分隔线承担唯一的分界。
+-->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/ink_2" />
+            <solid android:color="@android:color/transparent" />
         </shape>
     </item>
     <item android:gravity="top" android:height="1dp">
