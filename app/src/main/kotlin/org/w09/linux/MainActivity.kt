@@ -345,7 +345,7 @@ class MainActivity : AppCompatActivity() {
 
         // hint 不能写成一个具体用户名。上一版这里是 "alice"，结果灰字看着像已经填好，
         // 实际字段是空的 —— 报错说「用户名只能用 2–32 个小写字母」，用户盯着框里的
-        // alice 完全不知道哪里错了（我自己也在这上面绕了半小时）。
+        // 填的人不知道哪里错了。
         //
         // 第四参数是初值，统一从 prefs 取：Activity 被回收重建后接着上次填的来，
         // 而不是让用户从头再敲一遍。用户名与密码经 Secret 走 keystore 加密，
@@ -1314,7 +1314,7 @@ class MainActivity : AppCompatActivity() {
      * 线上包列表。
      *
      * 原来用 `setItems`，Material 把它渲染成一坨没有分隔、没有按压缩放的文字块 ——
-     * 我在真机上第一眼也以为那是「清单内容」，点了两次才明白它就是选项。
+     * 第一眼容易当成「清单内容」，点两次才明白它就是选项。
      * 改成卡片：每份一个圆角框、版本字号大、sha256 用颜色标出有没有校验值。
      */
     private fun showOnlineList(list: List<Catalog.Artifact>) {
