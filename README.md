@@ -222,7 +222,7 @@ tools/                               assets 同步、APK 构建、图标生成�
 
 | 仓库 | 内容 |
 |:--|:--|
-| `dby-w09-kernel` | SD 卡上 Linux 的内核补丁集，42 个补丁，基线 7.2.10 |
+| `dby-w09-kernel` | SD 卡上 Linux 的内核补丁集，46 个补丁，基线 7.2.10 |
 | `dby-w09-port` | 板级 dts 与移植登记册，`recovery.img`、`.tar.zst` 的构建输入 |
 | `dby-w09-services` | rootfs 侧系统层：systemd 单元、手写笔桥、生产内核配置 |
 
