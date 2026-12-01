@@ -84,7 +84,7 @@
 | recovery 校验 | `Recovery.kt` | 取前 4 MiB，解出 gzip 流，查找 `U-Boot` 版本串与 `/dby-w09-kubuntu.itb` |
 | root 封装 | `Shell.kt` | 超时控制、合并 stderr，区分「无 su」与「有 su 未授权」 |
 
-以下几项约束来自实测，代码注释中有对应说明：
+以下几项约束在代码注释中有对应说明：
 
 - 工作目录必须为 `/data/local/tmp`。应用私有目录标记为 `app_data_file`，root 子进程读取时返回 `EACCES`，错误信息与文件不存在相似。
 - 该机型的 SD 卡 `removable` 属性为 `0`，不能作为可移动介质判据。
@@ -121,7 +121,7 @@ sh tools/sync-assets.sh
 sh tools/build-apk.sh
 ```
 
-`tools/build-apk.sh` 每次无条件删除 `app/build`。在同一目录重复打包时，Android 的 zipflinger 对同名 assets 执行追加而非替换，APK 体积会翻倍且仍可运行。删除使用 `find -delete`，`rm -rf` 在部分策略下会中途静默失败。
+`tools/build-apk.sh` 每次无条件删除 `app/build`。重复打包时 Android 的 zipflinger 对同名 assets 执行追加而非替换，APK 体积翻倍且仍可运行。
 
 以下三个二进制不进入 git，构建期由 `tools/sync-assets.sh` 注入；`app/src/main/assets/payload/` 下的 `flash.sh` 与 `unpack.sh` 属于源码，随仓库提供：
 
@@ -154,7 +154,7 @@ sh tools/build-apk.sh
 - 只读取最近 10 个 Release，更早的条目不再出现；
 - 资产带 GitHub 计算的 `digest` 时直接作为 sha256；缺失时界面标注「没有校验值」，下载后不做校验。
 
-应用内下载的包在下载完成后核对清单 sha256，不符即删除。手动拷入 `/sdcard/Download` 的副本不经过这一步，写卡前按清单同名条目先比长度、再比 sha256：长度不符报「不完整」，给出本地字节数与登记值；长度对而 sha256 不符报「这份系统包是坏的」，列出官方值与本地值。两种情形都在失败对话框提供「重新下载」，由 App 下到内置存储、续传、下完核对 sha256。长度与 sha256 都与登记值一致但 `zstd -tq` 读不过时，判为存储读取错误（扩容卡、坏块、读写中拔卡），提示把包放到内置存储。多线程下载器与第三方镜像可能产出长度正确、文件头正确、中段损坏的文件，只有 sha256 能识别。
+应用内下载的包在下载完成后核对清单 sha256，不符即删除。手动拷入 `/sdcard/Download` 的副本不经过这一步，写卡前按清单同名条目先比长度、再比 sha256：长度不符判为包不完整，长度对而 sha256 不符判为包损坏，两者都提供重新下载。长度与 sha256 均与登记值一致但 `zstd -tq` 读不过时，判为存储读取错误，提示改用内置存储。多线程下载器与第三方镜像可能产出长度与文件头正确、中段损坏的文件，只有 sha256 能识别。
 
 `recovery.img` 与 `u-boot.img` 会被识别为 U-Boot 候选，当前界面只使用 APK 内置的 recovery 镜像，该列表尚无入口。
 
@@ -186,7 +186,7 @@ sh tools/build-apk.sh
 ## 目录结构
 
 ```
-app/src/main/kotlin/org/w09/linux/   界面与安装逻辑，16 个文件约 4.7k 行
+app/src/main/kotlin/org/w09/linux/   界面与安装逻辑，16 个文件 4,950 行
   MainActivity.kt                    五步向导与状态机（1.9k 行）
   Flasher.kt / Recovery.kt / Bcb.kt  写卡、刷引导、写 BCB
   Catalog.kt / Downloader.kt         清单与下载（续传、sha256）
