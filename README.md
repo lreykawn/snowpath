@@ -2,7 +2,7 @@
 
 ![platform](https://img.shields.io/badge/platform-HarmonyOS_4.x-1f6feb?style=flat-square)
 ![minSdk](https://img.shields.io/badge/minSdk-26-3fb950?style=flat-square)
-![version](https://img.shields.io/badge/version-0.8.3-blue?style=flat-square)
+![version](https://img.shields.io/badge/version-0.8.5-blue?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-3fb950?style=flat-square)
 
 在 HarmonyOS 侧把 Linux 系统写入 microSD 卡的安装器，目标设备为华为 MatePad 11（`DBY-W09`，SM8250 / Snapdragon 865）。
@@ -62,7 +62,7 @@
 | 步骤 | 操作 | 判据 |
 |:--:|:--|:--|
 | 1 | 只读预检：机型、系统版本、Root | 机型可读到 `DBY` / `W09`；`su -c id` 返回 `uid=0` |
-| 2 | 选择系统包：从 Release 下载或扫描本地目录 | 存在 `.tar.zst`；存在 `sha256` 时执行校验；下载前分区可用空间 ≥ 剩余字节 + 256 MiB |
+| 2 | 选择系统包：从 Release 下载或扫描本地目录 | 存在 `.tar.zst`；存在 `sha256` 时执行校验；系统包所在挂载点不在目标卡上；下载前分区可用空间 ≥ 剩余字节 + 256 MiB |
 | 3 | 选择 SD 卡 | 仅列 `/sys/block/mmcblk*`，容量 ≥ 1 GiB，且非根分区所在盘 |
 | 4 | 填写账号：用户名、主机名、密码、语言、时区 | 写卡前校验，不合法则中止 |
 | 5 | 写卡、刷引导、写 BCB | 回读比对 |
@@ -78,7 +78,7 @@
 | 镜像扫描 | `Images.kt` | 扫描 `/sdcard/Download`、`/sdcard/w09`、`/data/local/tmp/w09` 等目录，`readlink -f` 去重，小于 512 MiB 忽略 |
 | 清单 | `Catalog.kt` | 支持自托管 JSON 与 `gh:owner/repo`；GitHub 的 `digest` 字段直接作为 sha256 |
 | 下载 | `Downloader.kt` | 镜像前缀优先、直连回退，`Range` 续传，服务端不支持 206 时重新下载 |
-| 写卡 | `Flasher.kt` | 卸载 → 写分区表 → `mkfs.ext4` → 挂载 → 解包 → 注入账号 → `sync` → 卸载 |
+| 写卡 | `Flasher.kt` | 校验系统包（`zstd -tq` 全流、源包不在目标卡上）→ 卸载 → 写分区表 → `mkfs.ext4` → 挂载 → 解包 → 注入账号 → `sync` → 卸载 |
 | 账号 | `Account.kt` | `DBYACCT1 <len> <crc32>` 纯文本载荷，写至 `misc` 偏移 4096 |
 | 引导 | `Bcb.kt` | 清 4 KiB → 写 `boot-recovery` → 回读比对 |
 | recovery 校验 | `Recovery.kt` | 取前 4 MiB，解出 gzip 流，查找 `U-Boot` 版本串与 `/dby-w09-kubuntu.itb` |
