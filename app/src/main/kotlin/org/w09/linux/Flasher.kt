@@ -61,6 +61,11 @@ class Flasher(
 
         if (!stageTools()) return
 
+        // 0. 动卡之前只读预检。历史上的 verify 在 flash.sh 里，也就是**先 mkfs 再验**：
+        //    包坏了照样把卡抹干净，用户拿到的是「卡空了 + 一串看不懂的退出码」。
+        //    这一步放在最前面，包有问题时卡还是原样。
+        if (!preflight()) return
+
         // 1. 卸挂载：鸿蒙可能把 p1 当「私有存储」挂着，不卸就 mkfs 不了
         if (!umountAll()) return
 
@@ -140,6 +145,82 @@ class Flasher(
             return
         }
         onEvent(Event.Done(true, "已写入 ${image.name}"))
+    }
+
+    // ── 预检 ─────────────────────────────────────────────────────
+
+    /**
+     * 动卡之前把包验完。两条判据，缺一条都会让人以为「包坏了」：
+     *
+     * 1. **包不能躺在目标卡上**。`Images.scan()` 把 `/storage/<卡的卷标>/Download`
+     *    也列进来（有人习惯把包先拷进卡里），而写卡第一步是重写 MBR + `mkfs.ext4`，
+     *    包会跟着一起被抹掉。之后 `zstd -t` 读到的是 ext4 元数据，报「压缩流损坏」，
+     *    现象是包看着坏了，实际是它被自己的写入过程格式化掉了。
+     *
+     *    判据用挂载点的设备号（`/proc/self/mountinfo` 第 3 字段）与目标卡比对，
+     *    不看路径字符串：卡上的 vfat 会同时以 `/mnt/media_rw/XXXX-XXXX` 和
+     *    `/storage/XXXX-XXXX` 两个名字出现，还可能是软链。
+     * 2. **整条流能解完**。`zstd -t` 会走完帧尾的 XXH64，等价于「这个包是完整的」。
+     */
+    private fun preflight(): Boolean {
+        onEvent(Event.Step("校验系统包"))
+        val src = Shell.run("readlink -f ${Shell.q(image.path)} 2>/dev/null", 15L).text.trim()
+        if (src.isEmpty()) {
+            fail("找不到系统包：${image.path}")
+            return false
+        }
+
+        val srcDev = mountDevNo(src)
+        if (srcDev != null && srcDev in devNos()) {
+            fail(
+                "系统包就在这张 SD 卡上（$src）。\n" +
+                    "写卡会先重写分区表再格式化整张卡，包会被一起抹掉，所以不能从卡上读它自己。\n" +
+                    "把包放到平板内置存储再试：App 内下载会存到 /data/local/tmp/w09，" +
+                    "手动拷的话放 /sdcard/Download。"
+            )
+            return false
+        }
+
+        val out = Shell.run("$TOOLS/bin/zstd -tq -- ${Shell.q(src)} 2>&1; echo RC=\$?", 1800L)
+        val text = out.text.trim()
+        val rc = Regex("""RC=(\d+)""").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: -1
+        if (rc != 0) {
+            val why = text.lineSequence()
+                .filter { it.isNotBlank() && !it.startsWith("RC=") }
+                .joinToString(" ").trim().take(300)
+            val size = Shell.run("stat -c %s ${Shell.q(src)} 2>/dev/null", 15L).text.trim()
+            val head = Shell.run("od -An -tx1 -N16 -- ${Shell.q(src)} 2>/dev/null", 15L).text.trim()
+            fail(
+                buildString {
+                    append("这个包解不开（zstd 退出码 $rc），SD 卡没有被改动。\n")
+                    append("文件 ${size.ifEmpty { "?" }} 字节，开头 16 字节：${head.ifEmpty { "?" }}\n")
+                    if (why.isNotEmpty()) append("zstd：$why\n")
+                    append("重新下载一份再试。")
+                }
+            )
+            return false
+        }
+
+        onEvent(Event.Log("包完整：${Fmt.bytes(image.sizeBytes)}，zstd 校验通过"))
+        return true
+    }
+
+    /** 路径所在挂载点的设备号 `major:minor`。取最长前缀匹配，忽略找不到的情况。 */
+    private fun mountDevNo(path: String): String? {
+        val mi = Shell.run("cat /proc/self/mountinfo 2>/dev/null", 20L).text
+        var best: String? = null
+        var bestLen = -1
+        for (line in mi.lineSequence()) {
+            val f = line.split(' ')
+            if (f.size < 5) continue
+            val mp = f[4].replace("\\040", " ")
+            val hit = path == mp || path.startsWith(if (mp.endsWith("/")) mp else "$mp/")
+            if (hit && mp.length > bestLen) {
+                bestLen = mp.length
+                best = f[2]
+            }
+        }
+        return best
     }
 
     // ── 工具与分区 ───────────────────────────────────────────────
@@ -405,6 +486,16 @@ class Flasher(
                             synchronized(errs) { errs.append("目标分区非空（${line.removePrefix("NOT_EMPTY ")}），拒绝覆盖\n") }
                         line.startsWith("VERIFY_FAIL") ->
                             synchronized(errs) { errs.append("压缩流损坏（zstd 退出码 ${line.removePrefix("VERIFY_FAIL").trim()}）\n") }
+                        line.startsWith("VERIFY_WHY") -> {
+                            val t = line.removePrefix("VERIFY_WHY").trim()
+                            if (t.isNotEmpty()) synchronized(errs) { errs.append("zstd：$t\n") }
+                        }
+                        line.startsWith("VERIFY_SIZE") ->
+                            synchronized(errs) { errs.append("文件 ${line.removePrefix("VERIFY_SIZE").trim()} 字节") }
+                        line.startsWith("VERIFY_HEAD") -> {
+                            val t = line.removePrefix("VERIFY_HEAD").trim()
+                            synchronized(errs) { errs.append(if (t.isEmpty()) "\n" else "，开头 16 字节：$t\n") }
+                        }
                         line.startsWith("RESULT ") -> {
                             onEvent(Event.Log(line))
                             synchronized(errs) { errs.append(line + "\n") }

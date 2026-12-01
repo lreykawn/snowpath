@@ -48,10 +48,16 @@ if [ -n "$LEFT" ]; then
 fi
 
 echo "STAGE verify"
-"$ZSTD" -tq -- "$SRC"
+# 失败原因分三行吐出去：zstd 的 stderr、文件长度、开头 16 字节。
+# 只有退出码时「rc 1」什么也说明不了 —— 截断、HTML 错误页、被格式化掉之后
+# 读到的 ext4 元数据都是 1，而三种的处理办法完全不同。
+VOUT=$("$ZSTD" -tq -- "$SRC" 2>&1)
 ZRC=$?
 if [ "$ZRC" -ne 0 ]; then
 	echo "VERIFY_FAIL $ZRC"
+	echo "VERIFY_WHY $(echo "$VOUT" | tr '\n' ' ' | cut -c1-300)"
+	echo "VERIFY_SIZE $(stat -c %s -- "$SRC" 2>/dev/null)"
+	echo "VERIFY_HEAD $(od -An -tx1 -N16 -- "$SRC" 2>/dev/null | tr -d '\n')"
 	exit 3
 fi
 
