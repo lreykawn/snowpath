@@ -875,6 +875,9 @@ class MainActivity : AppCompatActivity() {
         val kids = mutableListOf<View>()
         kids += headline(im.name, 17f)
         kids += mono("${Fmt.bytes(im.sizeBytes)}  ·  解压后约 ${Fmt.bytes(im.estimatedBytes)}")
+        // 同名同大的副本可能同时在列表里（一份是 App 下的、一份是自己拷进来的），
+        // 文件名与大小都不足以区分，只有路径能说明这是哪一份。
+        kids += mono(im.path, 11f)
         val c = selCard
         if (c != null && im.estimatedBytes > c.sizeBytes) {
             kids += para("比 SD 卡容量大，写不下。", 12f, Palette.bad).apply { setPadding(0, dp(8), 0, 0) }
@@ -1176,7 +1179,9 @@ class MainActivity : AppCompatActivity() {
                 append(im.name)
                 append("  ·  ").append(Fmt.bytes(im.sizeBytes))
                 if (im.kind != Images.Kind.RAW) append("（解压后约 ").append(Fmt.bytes(im.estimatedBytes)).append("）")
-                append("\n").append(android.text.format.DateFormat.format("MM-dd HH:mm", im.mtime * 1000))
+                // 同名同大小的副本可能有两份，路径是唯一能区分的东西
+                append("\n").append(im.path.substringBeforeLast('/'))
+                append("  ·  ").append(android.text.format.DateFormat.format("MM-dd HH:mm", im.mtime * 1000))
                 if (im.kind != Images.Kind.ZST) append("  ·  不能写")
             }
         }

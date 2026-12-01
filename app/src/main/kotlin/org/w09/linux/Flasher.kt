@@ -190,12 +190,26 @@ class Flasher(
                 .joinToString(" ").trim().take(300)
             val size = Shell.run("stat -c %s ${Shell.q(src)} 2>/dev/null", 15L).text.trim()
             val head = Shell.run("od -An -tx1 -N16 -- ${Shell.q(src)} 2>/dev/null", 15L).text.trim()
+            // 前 16 位就够定性了：与 Release 页面上的值一比，是不是同一份文件立刻清楚。
+            // 全量算一次在设备上十几秒，换来的是不用猜「下载坏了还是本来就是坏包」。
+            val sum16 = Shell.run(
+                "sha256sum ${Shell.q(src)} 2>/dev/null | cut -c1-16", 900L
+            ).text.trim()
+            val fromApp = src.startsWith(Config.WORK)
             fail(
                 buildString {
                     append("这个包解不开（zstd 退出码 $rc），SD 卡没有被改动。\n")
                     append("文件 ${size.ifEmpty { "?" }} 字节，开头 16 字节：${head.ifEmpty { "?" }}\n")
+                    if (sum16.isNotEmpty()) append("sha256 前 16 位：$sum16\n")
                     if (why.isNotEmpty()) append("zstd：$why\n")
-                    append("重新下载一份再试。")
+                    append(
+                        if (fromApp)
+                            "这份包在 App 的下载目录里，删掉它重新下载一次。"
+                        else
+                            "这份包不在 App 的下载目录（${Config.WORK}），是外部拷入的，" +
+                                "未经 sha256 核对。改在 App 内下载更稳：那里下完会核对清单里的 " +
+                                "sha256，对不上直接删掉重下。"
+                    )
                 }
             )
             return false

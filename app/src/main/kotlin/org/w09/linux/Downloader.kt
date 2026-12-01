@@ -68,29 +68,57 @@ class Downloader(
         var conn: HttpURLConnection? = null
         var start = have
         val tried = mutableListOf<String>()
-        for (u in urls) {
-            val host = hostOf(u)
-            val c = try {
-                open(u, have)
-            } catch (e: Exception) {
-                tried += "$host：${e.message ?: e.javaClass.simpleName}"
-                continue
-            }
-            val code = c.responseCode
-            if (code in 200..206) {
-                if (code == 200 && have > 0) {
-                    // 服务端不认 Range：这一段是完整文件，必须从头覆盖，不能追加
-                    onEvent(Event.Log("$host 不支持续传，从头下载"))
-                    Shell.run(": > ${Shell.q(dest)} 2>&1", 20L)
-                    start = 0
+        var restart: Boolean
+        do {
+            restart = false
+            for (u in urls) {
+                val host = hostOf(u)
+                val c = try {
+                    open(u, start)
+                } catch (e: Exception) {
+                    tried += "$host：${e.message ?: e.javaClass.simpleName}"
+                    continue
                 }
-                if (urls.size > 1) onEvent(Event.Log("走 $host"))
-                conn = c
-                break
+                val code = c.responseCode
+                /*
+                 * 续传必须核对起点。只看 206 不够：镜像站可能照回 206 却从 0 开始，
+                 * 那样追加进去的是整条流的开头 —— 文件长度会超出、内容从断点起全错，
+                 * 而且只有走到 sha256 那一步才发现，等于白下一遍。
+                 */
+                if (code == 206 && start > 0) {
+                    val from = c.getHeaderField("Content-Range")
+                        ?.substringAfter("bytes", "")
+                        ?.substringBefore('-')
+                        ?.trim()
+                        ?.toLongOrNull()
+                    if (from != start) {
+                        c.disconnect()
+                        tried += "$host：续传起点 ${from ?: "未知"}，期望 $start"
+                        continue
+                    }
+                }
+                if (code in 200..206) {
+                    if (code == 200 && start > 0) {
+                        // 服务端不认 Range：这一段是完整文件，必须从头覆盖，不能追加
+                        onEvent(Event.Log("$host 不支持续传，从头下载"))
+                        Shell.run(": > ${Shell.q(dest)} 2>&1", 20L)
+                        start = 0
+                    }
+                    if (urls.size > 1) onEvent(Event.Log("走 $host"))
+                    conn = c
+                    break
+                }
+                c.disconnect()
+                tried += "$host：HTTP $code"
             }
-            c.disconnect()
-            tried += "$host：HTTP $code"
-        }
+            // 有断点、但所有地址都不肯从断点接：后半段没有可信来源，清掉重来
+            if (conn == null && start > 0) {
+                onEvent(Event.Log("没有地址能从 ${Fmt.bytes(start)} 续传，从头下载"))
+                Shell.run(": > ${Shell.q(dest)} 2>&1", 20L)
+                start = 0
+                restart = true
+            }
+        } while (restart)
         val link = conn
         if (link == null) {
             onEvent(Event.Done(false, "连不上任何地址。\n" + tried.joinToString("\n")))
