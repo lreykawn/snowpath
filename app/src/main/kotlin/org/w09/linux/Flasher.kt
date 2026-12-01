@@ -26,11 +26,27 @@ class Flasher(
     private val card: Cards.Card,
     private val image: Images.Image,
     private val account: Account.Fields,
+    /** 已缓存的清单。只用来把「这个包应该是什么样」和「手上这份是什么样」摆在一起。 */
+    private val catalog: Catalog.Snapshot? = null,
     private val onEvent: (Event) -> Unit,
 ) {
 
     @Volatile
     private var cancelled = false
+
+    /**
+     * 预检失败时，如果坏掉的这份包在清单里有同名条目，就把它挂在这儿。
+     *
+     * 界面拿到它可以直接给一个「用 App 重下」的按钮 —— 让用户自己去浏览器里再下一次
+     * 1.6 GB，再踩一次同样的坑，是这条链上唯一没必要让人重复的劳动。
+     */
+    @Volatile
+    var redownload: Catalog.Artifact? = null
+        private set
+
+    /** 预检通过时这个文件的样子。解包前再 stat 一次，变了就是被自己的写入过程动过。 */
+    private var seenSize = 0L
+    private var seenMtime = 0L
 
     fun cancel() {
         cancelled = true
@@ -161,6 +177,9 @@ class Flasher(
      *    不看路径字符串：卡上的 vfat 会同时以 `/mnt/media_rw/XXXX-XXXX` 和
      *    `/storage/XXXX-XXXX` 两个名字出现，还可能是软链。
      * 2. **整条流能解完**。`zstd -t` 会走完帧尾的 XXH64，等价于「这个包是完整的」。
+     * 3. **和清单里登记的那份是同一份**。前两条只说「本地这一份自洽」，说不了
+     *    「它是我们发的那份」。外部拷入的副本长度对、魔数对、中段坏掉是最常见的
+     *    一种损坏（多线程下载器拼错段、扩容卡回绕），只有 sha256 能定性。
      */
     private fun preflight(): Boolean {
         onEvent(Event.Step("校验系统包"))
@@ -170,13 +189,30 @@ class Flasher(
             return false
         }
 
-        val srcDev = mountDevNo(src)
-        if (srcDev != null && srcDev in devNos()) {
+        if (onTargetCard(src)) {
             fail(
                 "系统包就在这张 SD 卡上（$src）。\n" +
                     "写卡会先重写分区表再格式化整张卡，包会被一起抹掉，所以不能从卡上读它自己。\n" +
                     "把包放到平板内置存储再试：App 内下载会存到 /data/local/tmp/w09，" +
                     "手动拷的话放 /sdcard/Download。"
+            )
+            return false
+        }
+
+        val known = knownArtifact(src)
+        val size = Shell.run("stat -c %s ${Shell.q(src)} 2>/dev/null", 15L)
+            .text.trim().toLongOrNull() ?: 0L
+
+        // 长度先比：清单有登记值而长度不对，说明文件没下完，不必等 zstd 读到中段才知道
+        if (known != null && known.size > 0 && size > 0 && size != known.size) {
+            redownload = known
+            fail(
+                buildString {
+                    append("这份系统包不完整，SD 卡没有被改动。\n")
+                    append("本地 $size 字节，清单登记的 ${known.name} 是 ${known.size} 字节。\n")
+                    append("下载没有走完，或者被截断过。用 App 重新下载可以续传，")
+                    append("下完会核对 sha256，对不上直接删掉重下。")
+                }
             )
             return false
         }
@@ -190,34 +226,98 @@ class Flasher(
                 .joinToString(" ").trim().take(300)
             val size = Shell.run("stat -c %s ${Shell.q(src)} 2>/dev/null", 15L).text.trim()
             val head = Shell.run("od -An -tx1 -N16 -- ${Shell.q(src)} 2>/dev/null", 15L).text.trim()
-            // 前 16 位就够定性了：与 Release 页面上的值一比，是不是同一份文件立刻清楚。
-            // 全量算一次在设备上十几秒，换来的是不用猜「下载坏了还是本来就是坏包」。
-            val sum16 = Shell.run(
-                "sha256sum ${Shell.q(src)} 2>/dev/null | cut -c1-16", 900L
-            ).text.trim()
-            val fromApp = src.startsWith(Config.WORK)
-            fail(
-                buildString {
-                    append("这个包解不开（zstd 退出码 $rc），SD 卡没有被改动。\n")
-                    append("文件 ${size.ifEmpty { "?" }} 字节，开头 16 字节：${head.ifEmpty { "?" }}\n")
-                    if (sum16.isNotEmpty()) append("sha256 前 16 位：$sum16\n")
-                    if (why.isNotEmpty()) append("zstd：$why\n")
-                    append(
-                        if (fromApp)
-                            "这份包在 App 的下载目录里，删掉它重新下载一次。"
-                        else
-                            "这份包不在 App 的下载目录（${Config.WORK}），是外部拷入的，" +
-                                "未经 sha256 核对。改在 App 内下载更稳：那里下完会核对清单里的 " +
-                                "sha256，对不上直接删掉重下。"
+            val sum = sha256(src)
+            when {
+                // 与发布值一致却读不过：问题在读，不在包
+                known != null && sum != null && sum == known.sha256 -> fail(
+                    buildString {
+                        append("这个包解不开（zstd 退出码 $rc），SD 卡没有被改动。\n")
+                        append("但它的 sha256 与清单登记的 ${known.name} 完全一致（${sum.take(16)}…），\n")
+                        append("文件本身是好的，是这块存储把它读坏了：扩容卡、坏块、")
+                        append("或者包在外置卡上读了中途被拔过，都长这样。\n")
+                        append("把包放到平板内置存储（/sdcard/Download）再写一次。\n")
+                        if (why.isNotEmpty()) append("zstd：$why")
+                    }
+                )
+                // 同名、长度对、头对、中段不对：下载或拷贝时写坏
+                known != null && sum != null -> {
+                    redownload = known
+                    fail(
+                        buildString {
+                            append("这份系统包是坏的，SD 卡没有被改动。\n")
+                            append("长度和文件头都对（$size 字节，开头 ${head.ifEmpty { "?" }}），")
+                            append("中段内容与官方发布的不一致：\n")
+                            append("  官方 sha256  ${known.sha256}\n")
+                            append("  本地 sha256  $sum\n")
+                            append("这是下载或拷贝过程中写坏的形态，不是卡的问题，也不是包本身有问题。\n")
+                            append("点下面的「重新下载」，由 App 下到内置存储并逐字节核对；")
+                            append("浏览器或第三方下载器的多线程分段只要错位一段就会得到这种文件。\n")
+                            if (why.isNotEmpty()) append("zstd：$why")
+                        }
                     )
                 }
-            )
+                else -> {
+                    if (known != null) redownload = known
+                    fail(
+                        buildString {
+                            append("这个包解不开（zstd 退出码 $rc），SD 卡没有被改动。\n")
+                            append("文件 $size 字节，开头 16 字节：${head.ifEmpty { "?" }}\n")
+                            if (sum != null) append("sha256 $sum\n")
+                            if (known != null) append("清单登记的 ${known.name} 的 sha256 是 ${known.sha256}\n")
+                            if (why.isNotEmpty()) append("zstd：$why\n")
+                            append(
+                                if (image.verified)
+                                    "这份包在 App 的下载目录里，正常不会坏成这样，删掉它重新下载一次。"
+                                else
+                                    "这份包不在 App 的下载目录（${Config.WORK}），是外部拷入的，" +
+                                        "不经过下载时的 sha256 核对。改在 App 内下载更稳。"
+                            )
+                        }
+                    )
+                }
+            }
             return false
         }
 
+        seenSize = size
+        seenMtime = Shell.run("stat -c %Y ${Shell.q(src)} 2>/dev/null", 15L)
+            .text.trim().toLongOrNull() ?: 0L
         onEvent(Event.Log("包完整：${Fmt.bytes(image.sizeBytes)}，zstd 校验通过"))
         return true
     }
+
+    /** 清单里与这个文件名对应的条目（要求登记了 sha256，否则没有可比的东西）。 */
+    private fun knownArtifact(src: String): Catalog.Artifact? {
+        val name = src.substringAfterLast('/')
+        return catalog?.rootfs?.firstOrNull { it.sha256.isNotBlank() && it.name == name }
+    }
+
+    private fun sha256(path: String): String? {
+        val r = Shell.run("sha256sum ${Shell.q(path)} 2>/dev/null", 900L)
+        val v = r.text.trim().substringBefore(' ').trim()
+        return if (v.length == 64) v.lowercase() else null
+    }
+
+    /**
+     * 这个文件是不是躺在要格式化的那张卡上。
+     *
+     * 主判据是设备号。`mountinfo` 查不到时（卡刚插上还没被 vold 挂，或用户刚卸过）
+     * 用 `df` 的挂载源兜底 —— 它给的是分区节点名，含 `mmcblk1` 就是这张卡。
+     */
+    private fun onTargetCard(src: String): Boolean {
+        val nos = devNos()
+        if (nos.isNotEmpty()) {
+            val d = mountDevNo(src)
+            if (d != null && d in nos) return true
+        }
+        val dfsrc = Shell.run(
+            "df -P ${Shell.q(src)} 2>/dev/null | tail -n 1 | awk '{print \$1}'",
+            15L,
+        ).text.trim()
+        val base = dev.substringAfterLast('/')
+        return base.isNotEmpty() && dfsrc.contains(base)
+    }
+
 
     /** 路径所在挂载点的设备号 `major:minor`。取最长前缀匹配，忽略找不到的情况。 */
     private fun mountDevNo(path: String): String? {
@@ -449,6 +549,22 @@ class Flasher(
 
     private fun unpack(): Boolean {
         onEvent(Event.Step("解包系统"))
+
+        // 预检到这里隔了一次分区重建。包若在目标卡上，此刻已经被格式化掉了：
+        // 长度或 mtime 一变就是这件事，直接说出来，不要让用户去读 zstd 的退出码。
+        val nowSize = Shell.run("stat -c %s ${Shell.q(image.path)} 2>/dev/null", 15L)
+            .text.trim().toLongOrNull() ?: 0L
+        val nowMtime = Shell.run("stat -c %Y ${Shell.q(image.path)} 2>/dev/null", 15L)
+            .text.trim().toLongOrNull() ?: 0L
+        if (seenSize > 0 && (nowSize != seenSize || nowMtime != seenMtime)) {
+            fail(
+                "系统包在写卡过程中被改动：校验时 $seenSize 字节，现在 $nowSize 字节。\n" +
+                    "这只会在包位于目标 SD 卡上时发生 —— 分区表被重写，包跟着没了。\n" +
+                    "把包放到平板内置存储（/sdcard/Download 或 App 内下载），再写一次。"
+            )
+            return false
+        }
+
         val cmd = "sh $TOOLS/flash.sh $TOOLS ${Shell.q(image.path)} $MNT"
         val p = try {
             ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()

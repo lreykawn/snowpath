@@ -19,6 +19,15 @@ object Images {
     ) {
         val name: String get() = path.substringAfterLast('/')
 
+        /**
+         * 这份包是不是 App 自己下下来的。
+         *
+         * 只有 App 下载目录里的文件经过「下完对清单 sha256、对不上就删」这一步；
+         * 其余位置（含 `/sdcard/Download`）的文件来源不可知，长度和魔数都可能对，
+         * 中段却是坏的。写卡前的整包校验对两类文件都跑，但来源要让人看得见。
+         */
+        val verified: Boolean get() = path.startsWith("${Config.WORK}/")
+
         val kind: Kind
             get() = when {
                 // tar.zst 是**唯一支持写卡**的格式：自带静态 GNU tar 1.35 + zstd 解包，

@@ -878,6 +878,14 @@ class MainActivity : AppCompatActivity() {
         // 同名同大的副本可能同时在列表里（一份是 App 下的、一份是自己拷进来的），
         // 文件名与大小都不足以区分，只有路径能说明这是哪一份。
         kids += mono(im.path, 11f)
+        // 来源要写出来：同名同大小的两份，一份是 App 下的（下完核过 sha256），
+        // 一份是外部拷进来的（只有写卡前的整包校验）。这两者出问题的概率差得远。
+        kids += para(
+            if (im.verified) "App 下载 · 下载时已核对 sha256"
+            else "外部文件 · 未经下载校验，写卡前整包校验并与清单核对",
+            12f,
+            if (im.verified) Palette.textDim else Palette.warn,
+        ).apply { setPadding(0, dp(6), 0, 0) }
         val c = selCard
         if (c != null && im.estimatedBytes > c.sizeBytes) {
             kids += para("比 SD 卡容量大，写不下。", 12f, Palette.bad).apply { setPadding(0, dp(8), 0, 0) }
@@ -1545,9 +1553,19 @@ class MainActivity : AppCompatActivity() {
         )
 
         bg.execute {
-            val f = Flasher(this, c, im, accountFields()) { ev ->
-                handle(ev) { ok, msg -> if (ok) afterWrite(c) else failJob(msg) }
+            var fl: Flasher? = null
+            val f = Flasher(this, c, im, accountFields(), catalog) { ev ->
+                handle(ev) { ok, msg ->
+                    if (ok) {
+                        afterWrite(c)
+                    } else {
+                        // 预检已经定性出「这份副本坏了、官方那份在清单里」
+                        val re = fl?.redownload
+                        failJob(msg, if (re != null) ({ startDownload(re) }) else null)
+                    }
+                }
             }
+            fl = f
             cancelHook = { f.cancel() }
             runCatching { f.run() }
                 .onFailure { ui.post { failJob("写入过程中出错：${it.message}") } }
@@ -1607,7 +1625,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun failJob(msg: String) {
+    private fun failJob(msg: String, redo: (() -> Unit)? = null) {
         busy = false
         job = Job.NONE
         cancelHook = null
@@ -1617,11 +1635,14 @@ class MainActivity : AppCompatActivity() {
         clearDone()
         lastError = msg
         render()
-        MaterialAlertDialogBuilder(this)
+        val b = MaterialAlertDialogBuilder(this)
             .setTitle("未完成")
             .setMessage(msg)
             .setPositiveButton("知道了", null)
-            .show()
+        // 包坏了这一支有确定的下一步：官方那份就在清单里，让 App 自己下。
+        // 让人回到浏览器再下一次 1.6 GB，是这条链上唯一没必要重复的劳动。
+        if (redo != null) b.setNegativeButton("重新下载") { _, _ -> redo() }
+        b.show()
     }
 
     private fun finishJob(noteText: String) {

@@ -2,7 +2,7 @@
 
 ![platform](https://img.shields.io/badge/platform-HarmonyOS_4.x-1f6feb?style=flat-square)
 ![minSdk](https://img.shields.io/badge/minSdk-26-3fb950?style=flat-square)
-![version](https://img.shields.io/badge/version-0.8.5-blue?style=flat-square)
+![version](https://img.shields.io/badge/version-0.8.7-blue?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-3fb950?style=flat-square)
 
 在 HarmonyOS 侧把 Linux 系统写入 microSD 卡的安装器，目标设备为华为 MatePad 11（`DBY-W09`，SM8250 / Snapdragon 865）。
@@ -62,7 +62,7 @@
 | 步骤 | 操作 | 判据 |
 |:--:|:--|:--|
 | 1 | 只读预检：机型、系统版本、Root | 机型可读到 `DBY` / `W09`；`su -c id` 返回 `uid=0` |
-| 2 | 选择系统包：从 Release 下载或扫描本地目录 | 存在 `.tar.zst`；存在 `sha256` 时执行校验；系统包所在挂载点不在目标卡上；下载前分区可用空间 ≥ 剩余字节 + 256 MiB |
+| 2 | 选择系统包：从 Release 下载或扫描本地目录 | 存在 `.tar.zst`；长度与清单登记值一致；`zstd -tq` 全流通过；与清单同名时 sha256 必须相同；系统包所在挂载点不在目标卡上；下载前分区可用空间 ≥ 剩余字节 + 256 MiB |
 | 3 | 选择 SD 卡 | 仅列 `/sys/block/mmcblk*`，容量 ≥ 1 GiB，且非根分区所在盘 |
 | 4 | 填写账号：用户名、主机名、密码、语言、时区 | 写卡前校验，不合法则中止 |
 | 5 | 写卡、刷引导、写 BCB | 回读比对 |
@@ -78,7 +78,7 @@
 | 镜像扫描 | `Images.kt` | 扫描 `/sdcard/Download`、`/sdcard/w09`、`/data/local/tmp/w09` 等目录，`readlink -f` 去重，小于 512 MiB 忽略 |
 | 清单 | `Catalog.kt` | 支持自托管 JSON 与 `gh:owner/repo`；GitHub 的 `digest` 字段直接作为 sha256 |
 | 下载 | `Downloader.kt` | 镜像前缀优先、直连回退，`Range` 续传，服务端不支持 206 时重新下载 |
-| 写卡 | `Flasher.kt` | 校验系统包（`zstd -tq` 全流、源包不在目标卡上）→ 卸载 → 写分区表 → `mkfs.ext4` → 挂载 → 解包 → 注入账号 → `sync` → 卸载 |
+| 写卡 | `Flasher.kt` | 校验系统包（长度、`zstd -tq` 全流、与清单 sha256 比对、源包不在目标卡上）→ 卸载 → 写分区表 → `mkfs.ext4` → 挂载 → 解包（解包前复核大小与 mtime）→ 注入账号 → `sync` → 卸载 |
 | 账号 | `Account.kt` | `DBYACCT1 <len> <crc32>` 纯文本载荷，写至 `misc` 偏移 4096 |
 | 引导 | `Bcb.kt` | 清 4 KiB → 写 `boot-recovery` → 回读比对 |
 | recovery 校验 | `Recovery.kt` | 取前 4 MiB，解出 gzip 流，查找 `U-Boot` 版本串与 `/dby-w09-kubuntu.itb` |
@@ -153,6 +153,8 @@ sh tools/build-apk.sh
 - tag 采用 `YYYY-MM-DD`，列表按 tag 字符串倒序排列；
 - 只读取最近 10 个 Release，更早的条目不再出现；
 - 资产带 GitHub 计算的 `digest` 时直接作为 sha256；缺失时界面标注「没有校验值」，下载后不做校验。
+
+应用内下载的包会在下载完成后核对清单 sha256，不符即删除。手动拷入 `/sdcard/Download` 的副本不经过这一步，因此写卡前会与清单中同名条目比对长度与 sha256：两者都不符时报「这份系统包是坏的」，并给出官方值与本地值，同时在失败对话框提供「重新下载」按钮；长度与 sha256 都与官方一致但 `zstd -tq` 读不过时，判为存储读取错误（扩容卡、坏块），提示改用内置存储。多线程下载器与第三方镜像可能产出长度正确、文件头正确、中段损坏的文件，这类文件只有 sha256 能识别。
 
 `recovery.img` 与 `u-boot.img` 会被识别为 U-Boot 候选，当前界面只使用 APK 内置的 recovery 镜像，该列表尚无入口。
 
