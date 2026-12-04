@@ -2,7 +2,7 @@
 
 ![platform](https://img.shields.io/badge/platform-HarmonyOS_4.x-1f6feb?style=flat-square)
 ![minSdk](https://img.shields.io/badge/minSdk-26-3fb950?style=flat-square)
-![version](https://img.shields.io/badge/version-0.8.7-blue?style=flat-square)
+![version](https://img.shields.io/badge/version-0.8.8-blue?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-3fb950?style=flat-square)
 
 在 HarmonyOS 侧把 Linux 系统写入 microSD 卡的安装器，目标设备为华为 MatePad 11（`DBY-W09`，SM8250 / Snapdragon 865）。

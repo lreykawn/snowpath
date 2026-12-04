@@ -11,8 +11,8 @@ android {
         applicationId = "org.w09.linux"
         minSdk = 26
         targetSdk = 34
-        versionCode = 46
-        versionName = "0.8.7"
+        versionCode = 47
+        versionName = "0.8.8"
         resourceConfigurations += listOf("zh", "en")
     }
 
