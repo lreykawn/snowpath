@@ -7,7 +7,7 @@
 
 在 HarmonyOS 侧把 Linux 系统写入 microSD 卡的安装器，目标设备为华为 MatePad 11（`DBY-W09`，SM8250 / Snapdragon 865）。
 
-安装只在卡上写入数据。设备内部的 `boot`、`ramdisk`、`dtbo` 分区不被修改，本次开机仍进入 HarmonyOS，下一次开机才从卡引导。因此它装入的是一套可以拔卡撤回的附属系统，不是把平板改成 Linux 设备。
+安装只在卡上写入数据。设备内部的 `boot`、`ramdisk`、`dtbo` 分区不被修改。
 
 <p align="center">
   <img src="docs/screenshot-app.png" width="520" alt="Snowpath 主界面，左侧五步栏与设备、系统包两张卡片"><br>
@@ -45,18 +45,6 @@
 | 账号 | 不写入 ext4，写入 `misc` 分区偏移 4096 起的载荷区，首次启动读取后清零 |
 | 引导 | `misc` 前 32 字节写入 `boot-recovery`，ABL 据此进入 recovery 分区 |
 
-填写过的用户名与密码在 App 侧经 `AndroidKeyStore` 加密后才落盘，密钥不离开 TEE；写卡时只把它们送进 `misc` 载荷区，不经过网络。确认密码的值只用于本次输入比对，不保存。
-
-## 与整盘镜像写法的区别
-
-不使用整盘 `.img` 加 `dd` 的写入方式，改为依次建立分区表、`mkfs`、`mount`、解包。原因有三：
-
-1. 保留文件 capability。内置静态 GNU tar 1.35 支持 `--xattrs`，可还原 `security.capability`；系统自带的 toybox tar 不支持该选项，解包 `kwin_wayland`、`ping`、`start_kdeinit` 等六个文件时会丢失该属性，且不产生错误输出，桌面仍能正常启动，依赖 capability 的功能失效。
-2. 分区按卡容量一次建立，无需在首次启动时执行 `growroot`。
-3. 更新无需重建镜像。修改配置后重打 `.tar.zst` 约需三分钟；重建 `.img` 需对约二十万个文件重新执行 `mke2fs` 并压缩。
-
-代价是客户端需自行处理分区与挂载，写卡后的那次 `mount` 无法省略。
-
 ## 安装流程
 
 | 步骤 | 操作 | 判据 |
@@ -66,8 +54,6 @@
 | 3 | 选择 SD 卡 | 仅列 `/sys/block/mmcblk*`，容量 ≥ 1 GiB，且非根分区所在盘 |
 | 4 | 填写账号：用户名、主机名、密码、语言、时区 | 写卡前校验，不合法则中止 |
 | 5 | 写卡、刷引导、写 BCB | 回读比对 |
-
-三项预检任一未通过时，后续按钮保持禁用。机型不符会写入错误的设备，卡选择错误会写入内置存储，未获取 root 会在写入过程中因权限失败中止。
 
 ## 实现
 
